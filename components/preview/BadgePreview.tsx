@@ -29,22 +29,13 @@ export function BadgePreview() {
         <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">Status Badges</div>
         <div className="flex flex-wrap gap-3">
-          <motion.span
-            style={{ ...styles.solid, backgroundColor: tokens.badge.statusColors?.success ?? '#22c55e' }}
-            whileHover={{ scale: 1.05 }}
-          >
+          <motion.span style={styles.success} whileHover={{ scale: 1.05 }}>
             Success
           </motion.span>
-          <motion.span
-            style={{ ...styles.solid, backgroundColor: tokens.badge.statusColors?.error ?? '#ef4444' }}
-            whileHover={{ scale: 1.05 }}
-          >
+          <motion.span style={styles.error} whileHover={{ scale: 1.05 }}>
             Error
           </motion.span>
-          <motion.span
-            style={{ ...styles.solid, backgroundColor: tokens.badge.statusColors?.warning ?? '#f59e0b' }}
-            whileHover={{ scale: 1.05 }}
-          >
+          <motion.span style={styles.warning} whileHover={{ scale: 1.05 }}>
             Warning
           </motion.span>
           <motion.span

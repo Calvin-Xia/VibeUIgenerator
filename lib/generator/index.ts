@@ -1,5 +1,5 @@
 import { VibeTokens } from '@/lib/types/tokens';
-import { withOpacity, generateGradientStops } from './color';
+import { withOpacity, generateGradientStops, readableTextOn } from './color';
 import { shadowFromElevation } from './shadow';
 import {
   generateCSSVariables,
@@ -33,7 +33,7 @@ export function getButtonStyles(tokens: VibeTokens): React.CSSProperties {
   switch (buttonVariant) {
     case 'solid':
       buttonBg = button.override.bg || theme.palette.accent;
-      buttonText = button.override.text || tokens.theme.palette.text;
+      buttonText = button.override.text || readableTextOn(buttonBg, { preferred: theme.palette.text });
       buttonBorder = button.override.border || theme.palette.border;
       break;
     case 'outline':
@@ -161,8 +161,22 @@ export function getInputStyles(tokens: VibeTokens): React.CSSProperties {
   };
 }
 
+/**
+ * Focused-state styles for an input, mirroring the emitted CSS/React exports so
+ * the preview and the generated code show the same ring.
+ */
+export function getInputFocusStyles(tokens: VibeTokens): React.CSSProperties {
+  const { theme, input } = tokens;
+
+  return {
+    borderColor: theme.palette.accent,
+    boxShadow: `0 0 0 ${input.focusRingWidth + input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0.25)}`
+  };
+}
+
 export function getBadgeStyles(tokens: VibeTokens) {
   const { theme, badge } = tokens;
+  const statusColors = badge.statusColors;
 
   const baseStyles: React.CSSProperties = {
     display: 'inline-flex',
@@ -175,12 +189,14 @@ export function getBadgeStyles(tokens: VibeTokens) {
     lineHeight: 1
   };
 
+  const solid = (background: string): React.CSSProperties => ({
+    ...baseStyles,
+    backgroundColor: background,
+    color: readableTextOn(background, { preferred: theme.palette.text })
+  });
+
   return {
-    solid: {
-      ...baseStyles,
-      backgroundColor: theme.palette.accent,
-      color: '#ffffff'
-    },
+    solid: solid(theme.palette.accent),
     outline: {
       ...baseStyles,
       backgroundColor: 'transparent',
@@ -191,7 +207,10 @@ export function getBadgeStyles(tokens: VibeTokens) {
       ...baseStyles,
       backgroundColor: withOpacity(theme.palette.accent, 0.1),
       color: theme.palette.accent
-    }
+    },
+    success: solid(statusColors?.success ?? '#22c55e'),
+    error: solid(statusColors?.error ?? '#ef4444'),
+    warning: solid(statusColors?.warning ?? '#f59e0b')
   };
 }
 
@@ -254,7 +273,12 @@ export function getCheckboxStyles(tokens: VibeTokens) {
     indicator: {
       width: checkbox.checkSize,
       height: checkbox.checkSize,
-      color: '#ffffff'
+      color: readableTextOn(theme.palette.accent, { preferred: theme.palette.text })
+    } as React.CSSProperties,
+    disabledIndicator: {
+      width: checkbox.checkSize,
+      height: checkbox.checkSize,
+      color: withOpacity(theme.palette.mutedText, 1)
     } as React.CSSProperties
   };
 }

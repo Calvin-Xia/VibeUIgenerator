@@ -1,35 +1,46 @@
 'use client';
 
+import { useState } from 'react';
 import { useVibeStore } from '@/lib/store/vibeStore';
-import { getInputStyles } from '@/lib/generator';
-import { motion } from 'framer-motion';
+import { getInputStyles, getInputFocusStyles } from '@/lib/generator';
 
 export function InputPreview() {
   const tokens = useVibeStore(state => state.tokens);
   const version = useVibeStore(state => state.ui.version);
   const styles = getInputStyles(tokens);
+  const focusStyles = getInputFocusStyles(tokens);
+
+  const [focused, setFocused] = useState<string | null>(null);
+
+  const styleFor = (id: string): React.CSSProperties =>
+    focused === id ? { ...styles, ...focusStyles } : styles;
+
+  const focusProps = (id: string) => ({
+    onFocus: () => setFocused(id),
+    onBlur: () => setFocused(current => (current === id ? null : current))
+  });
 
   return (
     <div key={version} className="flex flex-col gap-6">
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">Default</div>
-        <motion.input
+        <input
           type="text"
           placeholder="Enter text..."
-          style={styles}
-          whileFocus={{ scale: 1.01 }}
+          style={styleFor('default')}
           className="w-full"
+          {...focusProps('default')}
         />
       </div>
 
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">With Value</div>
-        <motion.input
+        <input
           type="text"
           defaultValue="Hello World"
-          style={styles}
-          whileFocus={{ scale: 1.01 }}
+          style={styleFor('value')}
           className="w-full"
+          {...focusProps('value')}
         />
       </div>
 
@@ -43,6 +54,10 @@ export function InputPreview() {
           className="w-full"
         />
       </div>
+
+      <p className="text-xs text-muted-foreground">
+        Focus an input to preview the {tokens.input.focusRingWidth}px focus ring.
+      </p>
     </div>
   );
 }

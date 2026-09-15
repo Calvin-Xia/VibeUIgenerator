@@ -47,7 +47,7 @@ export function CheckboxPreview() {
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <div style={styles.disabled}>
-              <Check style={styles.indicator} />
+              <Check style={styles.disabledIndicator} />
             </div>
             <span className="opacity-50">Disabled (Checked)</span>
           </div>
