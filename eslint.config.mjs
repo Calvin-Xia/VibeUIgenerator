@@ -5,7 +5,19 @@ const config = [
   ...nextVitals,
   ...nextTypescript,
   {
-    ignores: ['.next/**', 'node_modules/**', 'out/**', '.output/**']
+    // Build output and IDE artifacts are generated code; linting them buried
+    // real findings and made `npm run lint` fail on files nobody edits.
+    ignores: [
+      '.next/**',
+      '.open-next/**',
+      '.vercel/**',
+      '.wrangler/**',
+      '.trae/**',
+      'coverage/**',
+      'node_modules/**',
+      'out/**',
+      '.output/**'
+    ]
   },
   {
     files: ['next.config.js'],
