@@ -7,6 +7,7 @@ import { ColorPickerRow } from './ColorPickerRow';
 import { SliderRow } from './SliderRow';
 import { ToggleRow } from './ToggleRow';
 import { SelectRow } from './SelectRow';
+import { TextRow } from './TextRow';
 import { AccessibilityHint } from './AccessibilityHint';
 import { AnimationEditor } from './AnimationEditor';
 import { PaletteGenerator } from './PaletteGenerator';
@@ -38,8 +39,7 @@ export function InspectorPanel() {
       </div>
 
       <div className="flex-1 overflow-y-auto vibe-scroll">
-        <Accordion.Root type="multiple" defaultValue={['theme', 'effects', 'button']} className="divide-y">
-          <Accordion.Item value="accessibility" className="border-0">
+        <Accordion.Root type="multiple" defaultValue={['theme', 'effects', 'button']} className="divide-y">          <Accordion.Item value="accessibility" className="border-0">
             <Accordion.Trigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium hover:bg-secondary/50">
               <span>Accessibility</span>
               {contrastInfo.aa ? (
@@ -79,6 +79,11 @@ export function InspectorPanel() {
                   onChange={(value) => handleSetToken('theme.palette.accent', value)}
                 />
                 <ColorPickerRow
+                  label="Accent 2"
+                  value={tokens.theme.palette.accent2 ?? tokens.theme.palette.accent}
+                  onChange={(value) => handleSetToken('theme.palette.accent2', value)}
+                />
+                <ColorPickerRow
                   label="Background"
                   value={tokens.theme.palette.bg}
                   onChange={(value) => handleSetToken('theme.palette.bg', value)}
@@ -105,6 +110,18 @@ export function InspectorPanel() {
                 />
               </div>
               <div className="text-xs font-medium text-muted-foreground">Typography</div>
+              <TextRow
+                label="Font Family"
+                value={tokens.theme.typography.fontFamily}
+                placeholder="Inter, ui-sans-serif, system-ui"
+                hint="CSS font stack applied to every generated component."
+                validate={(value) => {
+                  if (value.length === 0) return 'Font family cannot be empty.';
+                  if (/[;{}]/.test(value)) return 'Remove CSS control characters.';
+                  return null;
+                }}
+                onCommit={(value) => handleSetToken('theme.typography.fontFamily', value)}
+              />
               <SliderRow
                 label="Font Size"
                 value={tokens.theme.typography.fontSize}
@@ -123,6 +140,15 @@ export function InspectorPanel() {
                 onChange={(value) => handleSetToken('theme.typography.fontWeight', value)}
               />
               <SliderRow
+                label="Letter Spacing"
+                value={tokens.theme.typography.letterSpacing}
+                min={-0.05}
+                max={0.25}
+                step={0.01}
+                unit="em"
+                onChange={(value) => handleSetToken('theme.typography.letterSpacing', value)}
+              />
+              <SliderRow
                 label="Base Radius"
                 value={tokens.theme.radius.baseRadius}
                 min={0}
@@ -130,6 +156,60 @@ export function InspectorPanel() {
                 step={1}
                 unit="px"
                 onChange={(value) => handleSetToken('theme.radius.baseRadius', value)}
+              />
+            </Accordion.Content>
+          </Accordion.Item>
+
+          <Accordion.Item value="spacing" className="border-0">
+            <Accordion.Trigger className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium hover:bg-secondary/50">
+              <span>Spacing &amp; Border</span>
+            </Accordion.Trigger>
+            <Accordion.Content className="overflow-hidden px-4 pb-4 data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
+              <div className="text-xs font-medium text-muted-foreground">Spacing</div>
+              <SliderRow
+                label="Padding X"
+                value={tokens.theme.spacing.paddingX}
+                min={4}
+                max={48}
+                step={2}
+                unit="px"
+                onChange={(value) => handleSetToken('theme.spacing.paddingX', value)}
+              />
+              <SliderRow
+                label="Padding Y"
+                value={tokens.theme.spacing.paddingY}
+                min={2}
+                max={32}
+                step={1}
+                unit="px"
+                onChange={(value) => handleSetToken('theme.spacing.paddingY', value)}
+              />
+              <SliderRow
+                label="Card Padding"
+                value={tokens.theme.spacing.cardPadding}
+                min={8}
+                max={64}
+                step={2}
+                unit="px"
+                onChange={(value) => handleSetToken('theme.spacing.cardPadding', value)}
+              />
+              <div className="text-xs font-medium text-muted-foreground">Border</div>
+              <SliderRow
+                label="Border Width"
+                value={tokens.effects.border.width}
+                min={0}
+                max={6}
+                step={1}
+                unit="px"
+                onChange={(value) => handleSetToken('effects.border.width', value)}
+              />
+              <SliderRow
+                label="Border Opacity"
+                value={tokens.effects.border.opacity}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(value) => handleSetToken('effects.border.opacity', value)}
               />
             </Accordion.Content>
           </Accordion.Item>
@@ -156,6 +236,20 @@ export function InspectorPanel() {
                 step={0.05}
                 onChange={(value) => handleSetToken('effects.shadow.softness', value)}
               />
+              <SliderRow
+                label="Spread"
+                value={tokens.effects.shadow.spread}
+                min={-8}
+                max={8}
+                step={1}
+                unit="px"
+                onChange={(value) => handleSetToken('effects.shadow.spread', value)}
+              />
+              <ColorPickerRow
+                label="Shadow Color"
+                value={tokens.effects.shadow.color}
+                onChange={(value) => handleSetToken('effects.shadow.color', value)}
+              />
               <div className="text-xs font-medium text-muted-foreground">Glass</div>
               <ToggleRow
                 label="Enabled"
@@ -180,6 +274,14 @@ export function InspectorPanel() {
                     max={1}
                     step={0.05}
                     onChange={(value) => handleSetToken('effects.glass.opacity', value)}
+                  />
+                  <SliderRow
+                    label="Saturation"
+                    value={tokens.effects.glass.saturation}
+                    min={0}
+                    max={3}
+                    step={0.1}
+                    onChange={(value) => handleSetToken('effects.glass.saturation', value)}
                   />
                 </>
               )}
@@ -233,6 +335,16 @@ export function InspectorPanel() {
                 checked={tokens.effects.noise.enabled}
                 onChange={(checked) => handleSetToken('effects.noise.enabled', checked)}
               />
+              {tokens.effects.noise.enabled && (
+                <SliderRow
+                  label="Intensity"
+                  value={tokens.effects.noise.intensity}
+                  min={0}
+                  max={0.3}
+                  step={0.01}
+                  onChange={(value) => handleSetToken('effects.noise.intensity', value)}
+                />
+              )}
             </Accordion.Content>
           </Accordion.Item>
 
@@ -278,6 +390,50 @@ export function InspectorPanel() {
             </Accordion.Trigger>
             <Accordion.Content className="overflow-hidden px-4 pb-4 data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
               <AnimationEditor />
+              <div className="mt-4 text-xs font-medium text-muted-foreground">Hover</div>
+              <SliderRow
+                label="Lift"
+                value={tokens.interaction.hover.lift}
+                min={0}
+                max={12}
+                step={1}
+                unit="px"
+                onChange={(value) => handleSetToken('interaction.hover.lift', value)}
+              />
+              <SliderRow
+                label="Brighten"
+                value={tokens.interaction.hover.brighten}
+                min={0}
+                max={0.5}
+                step={0.01}
+                onChange={(value) => handleSetToken('interaction.hover.brighten', value)}
+              />
+              <SliderRow
+                label="Shadow Boost"
+                value={tokens.interaction.hover.shadowBoost}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(value) => handleSetToken('interaction.hover.shadowBoost', value)}
+              />
+              <div className="text-xs font-medium text-muted-foreground">Active</div>
+              <SliderRow
+                label="Press"
+                value={tokens.interaction.active.press}
+                min={0}
+                max={8}
+                step={1}
+                unit="px"
+                onChange={(value) => handleSetToken('interaction.active.press', value)}
+              />
+              <SliderRow
+                label="Darken"
+                value={tokens.interaction.active.darken}
+                min={0}
+                max={0.4}
+                step={0.01}
+                onChange={(value) => handleSetToken('interaction.active.darken', value)}
+              />
             </Accordion.Content>
           </Accordion.Item>
 
@@ -382,6 +538,14 @@ export function InspectorPanel() {
                 unit="px"
                 onChange={(value) => handleSetToken('input.focusRingOffset', value)}
               />
+              <SliderRow
+                label="Placeholder Opacity"
+                value={tokens.input.placeholderOpacity}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(value) => handleSetToken('input.placeholderOpacity', value)}
+              />
             </Accordion.Content>
           </Accordion.Item>
 
@@ -443,6 +607,22 @@ export function InspectorPanel() {
                 step={1}
                 unit="px"
                 onChange={(value) => handleSetToken('badge.paddingY', value)}
+              />
+              <div className="text-xs font-medium text-muted-foreground">Status Colors</div>
+              <ColorPickerRow
+                label="Success"
+                value={tokens.badge.statusColors?.success ?? '#22c55e'}
+                onChange={(value) => handleSetToken('badge.statusColors.success', value)}
+              />
+              <ColorPickerRow
+                label="Error"
+                value={tokens.badge.statusColors?.error ?? '#ef4444'}
+                onChange={(value) => handleSetToken('badge.statusColors.error', value)}
+              />
+              <ColorPickerRow
+                label="Warning"
+                value={tokens.badge.statusColors?.warning ?? '#f59e0b'}
+                onChange={(value) => handleSetToken('badge.statusColors.warning', value)}
               />
             </Accordion.Content>
           </Accordion.Item>
