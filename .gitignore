@@ -42,5 +42,11 @@ next-env.d.ts
 # sisyphus
 .sisyphus/
 
+# IDE-specific agent artifacts
+.trae/
+
+# browser automation artifacts
+.playwright-mcp/
+
 # implementation plans
 IMPLEMENTATION_PLAN.md
