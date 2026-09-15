@@ -7,5 +7,6 @@ declare module 'culori' {
 
   export function parse(color: string): ParsedColor | undefined;
   export function formatHex(color: ParsedColor): string | undefined;
+  export function converter(mode: 'rgb'): (color: string | ParsedColor) => ParsedColor | undefined;
   export function wcagContrast(foreground: string, background: string): number;
 }
