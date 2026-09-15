@@ -1,5 +1,5 @@
 import { VibeTokens, ComponentType } from '@/lib/types/tokens';
-import { hexToRgb, withOpacity } from './color';
+import { hexToRgb, withOpacity, generateGradientStops } from './color';
 import { resolveInteractionMotion } from './interaction';
 import { shadowFromElevation } from './shadow';
 import { generateFigmaTokens } from './figma';
@@ -562,6 +562,20 @@ function generateVueButtonComponent(tokens: VibeTokens): ExportResult {
   const { theme, effects, interaction, button } = tokens;
   const interactionMotion = resolveInteractionMotion(interaction);
 
+  const mainShadow = shadowFromElevation({
+    elevation: effects.shadow.elevation,
+    softness: effects.shadow.softness,
+    spread: effects.shadow.spread,
+    color: effects.shadow.color
+  });
+
+  const hoverShadow = shadowFromElevation({
+    elevation: Math.min(effects.shadow.elevation + 2, 24),
+    softness: effects.shadow.softness,
+    spread: effects.shadow.spread + 2,
+    color: effects.shadow.color
+  });
+
   const code = `<script setup lang="ts">
 import { ref, computed } from 'vue';
 
@@ -610,7 +624,7 @@ const baseStyles = computed(() => ({
   backgroundColor: props.variant === 'solid' ? '${theme.palette.accent}' : 'transparent',
   color: props.variant === 'solid' ? '${button.override.text || theme.palette.text}' : '${theme.palette.accent}',
   border: '${effects.border.width}px solid ${withOpacity(theme.palette.border, effects.border.opacity)}',
-  boxShadow: isHovered.value ? '0 8px 16px rgba(0,0,0,0.15)' : '0 4px 8px rgba(0,0,0,0.1)'
+  boxShadow: isHovered.value ? '${hoverShadow}' : '${mainShadow}'
 }));
 
 function handleClick(event: MouseEvent) {
@@ -1323,16 +1337,31 @@ export function generateHTMLSnippets(tokens: VibeTokens, componentType: Componen
 }
 
 export function generateTailwindConfig(tokens: VibeTokens): ExportResult {
-  const { theme, effects, button, card } = tokens;
+  const { theme, effects, interaction, button, card, input, badge } = tokens;
+
+  const baseShadow = shadowFromElevation({
+    elevation: effects.shadow.elevation,
+    softness: effects.shadow.softness,
+    spread: effects.shadow.spread,
+    color: effects.shadow.color
+  });
+
+  const hoverShadow = shadowFromElevation({
+    elevation: Math.min(effects.shadow.elevation + 2, 24),
+    softness: effects.shadow.softness,
+    spread: effects.shadow.spread + 2,
+    color: effects.shadow.color
+  });
 
   const code = `/** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: [],
+  content: ['./src/**/*.{js,ts,jsx,tsx,html}'],
   theme: {
     extend: {
       colors: {
         vibe: {
           accent: '${theme.palette.accent}',
+          accent2: '${theme.palette.accent2 ?? theme.palette.accent}',
           background: '${theme.palette.bg}',
           surface: '${theme.palette.surface}',
           text: '${theme.palette.text}',
@@ -1343,16 +1372,34 @@ module.exports = {
       borderRadius: {
         'vibe-btn': '${button.radius}px',
         'vibe-card': '${card.radius}px',
+        'vibe-input': '${input.radius}px',
+        'vibe-badge': '${badge.radius}px',
+      },
+      borderWidth: {
+        'vibe': '${effects.border.width}px',
+        'vibe-input': '${input.borderWidth}px',
       },
       boxShadow: {
-        'vibe': '0 ${effects.shadow.elevation}px ${effects.shadow.elevation * 2}px rgba(0,0,0,0.1)',
-        'vibe-hover': '0 ${effects.shadow.elevation + 4}px ${(effects.shadow.elevation + 4) * 2}px rgba(0,0,0,0.15)',
+        'vibe': '${baseShadow}',
+        'vibe-hover': '${hoverShadow}',
+      },
+      spacing: {
+        'vibe-x': '${theme.spacing.paddingX}px',
+        'vibe-y': '${theme.spacing.paddingY}px',
+        'vibe-card': '${card.padding}px',
       },
       fontFamily: {
         'vibe': ['${theme.typography.fontFamily}'],
       },
       fontSize: {
         'vibe': ['${theme.typography.fontSize}px', { lineHeight: '${Math.round(theme.typography.fontSize * 1.5)}px' }],
+        'vibe-badge': ['${badge.fontSize}px', { lineHeight: '1' }],
+      },
+      transitionDuration: {
+        'vibe': '${interaction.transition.duration}ms',
+      },
+      transitionTimingFunction: {
+        'vibe': '${interaction.transition.easing}',
       },
     }
   },
@@ -1368,21 +1415,24 @@ module.exports = {
 }
 
 export function generateCSSVariables(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, button, card } = tokens;
+  const { theme, effects, interaction, button, card, input, badge, avatar, checkbox } = tokens;
   const interactionMotion = resolveInteractionMotion(interaction);
   const rgb = hexToRgb(theme.palette.accent);
   const cardRgb = hexToRgb(theme.palette.surface);
+  const accent2 = theme.palette.accent2 ?? theme.palette.accent;
 
   const code = `:root {
   /* Theme Colors */
   --v-accent: ${theme.palette.accent};
-  --v-accent-rgb: ${rgb?.r ?? 99}, ${rgb?.g ?? 102}, ${rgb?.b ?? 241};
+  --v-accent2: ${accent2};
+  --v-accent-rgb: ${rgb?.r ?? 0}, ${rgb?.g ?? 0}, ${rgb?.b ?? 0};
   --v-background: ${theme.palette.bg};
   --v-surface: ${theme.palette.surface};
-  --v-surface-rgb: ${cardRgb?.r ?? 30}, ${cardRgb?.g ?? 41}, ${cardRgb?.b ?? 59};
+  --v-surface-rgb: ${cardRgb?.r ?? 0}, ${cardRgb?.g ?? 0}, ${cardRgb?.b ?? 0};
   --v-text: ${theme.palette.text};
   --v-muted-text: ${theme.palette.mutedText};
   --v-border: ${theme.palette.border};
+  --v-border-color: ${withOpacity(theme.palette.border, effects.border.opacity)};
 
   /* Button Styles */
   --v-btn-height: ${button.height}px;
@@ -1393,6 +1443,36 @@ export function generateCSSVariables(tokens: VibeTokens): ExportResult {
   /* Card Styles */
   --v-card-radius: ${card.radius}px;
   --v-card-padding: ${card.padding}px;
+  --v-card-surface: ${withOpacity(theme.palette.surface, card.surfaceAlpha)};
+  --v-card-border: ${withOpacity(theme.palette.border, card.borderAlpha)};
+
+  /* Input Styles */
+  --v-input-height: ${input.height}px;
+  --v-input-radius: ${input.radius}px;
+  --v-input-border-width: ${input.borderWidth}px;
+  --v-input-focus-ring-width: ${input.focusRingWidth}px;
+  --v-input-focus-ring-offset: ${input.focusRingOffset}px;
+  --v-input-placeholder: ${withOpacity(theme.palette.mutedText, input.placeholderOpacity)};
+
+  /* Badge Styles */
+  --v-badge-radius: ${badge.radius}px;
+  --v-badge-padding-x: ${badge.paddingX}px;
+  --v-badge-padding-y: ${badge.paddingY}px;
+  --v-badge-font-size: ${badge.fontSize}px;
+  --v-badge-font-weight: ${badge.fontWeight};
+
+  /* Avatar Styles */
+  --v-avatar-size: ${avatar.size}px;
+  --v-avatar-radius: ${avatar.radius}px;
+  --v-avatar-border-width: ${avatar.borderWidth}px;
+  --v-avatar-bg: ${avatar.fallbackBg};
+  --v-avatar-text: ${avatar.fallbackText};
+
+  /* Checkbox Styles */
+  --v-checkbox-size: ${checkbox.size}px;
+  --v-checkbox-radius: ${checkbox.radius}px;
+  --v-checkbox-border-width: ${checkbox.borderWidth}px;
+  --v-checkbox-indicator-size: ${checkbox.checkSize}px;
 
   /* Typography */
   --v-font-family: ${theme.typography.fontFamily};
@@ -1414,6 +1494,17 @@ export function generateCSSVariables(tokens: VibeTokens): ExportResult {
   --v-shadow-elevation: ${effects.shadow.elevation};
   --v-shadow-softness: ${effects.shadow.softness};
   --v-shadow-spread: ${effects.shadow.spread};
+  --v-shadow-color: ${effects.shadow.color};
+  --v-shadow: ${shadowFromElevation({
+    elevation: effects.shadow.elevation,
+    softness: effects.shadow.softness,
+    spread: effects.shadow.spread,
+    color: effects.shadow.color
+  })};
+
+  /* Declares the scheme the tokens were authored for; the palette above is the
+     single source of truth, so no second hardcoded palette is emitted here. */
+  color-scheme: ${theme.mode};
 
   ${effects.glow.enabled ? `
   /* Glow Effect */
@@ -1432,13 +1523,12 @@ export function generateCSSVariables(tokens: VibeTokens): ExportResult {
   /* Noise Effect */
   --v-noise-intensity: ${effects.noise.intensity};
   ` : ''}
-}
 
-/* Dark Mode Support */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --v-background: ${theme.mode === 'dark' ? theme.palette.bg : '#0f172a'};
-  }
+  ${effects.gradient.enabled ? `
+  /* Gradient Effect */
+  --v-gradient-angle: ${effects.gradient.angle}deg;
+  --v-gradient-image: ${generateGradientStops(effects.gradient.angle, effects.gradient.stops)};
+  ` : ''}
 }
 `;
 
@@ -1450,28 +1540,23 @@ export function generateCSSVariables(tokens: VibeTokens): ExportResult {
 }
 
 export function generateJSONTokens(tokens: VibeTokens): ExportResult {
-  const code = JSON.stringify({
-    schemaVersion: '1.0.0',
+  // Every token group must be emitted here: `importFromJSON` validates the full
+  // VibeTokens shape, so omitting a group makes the exported file un-importable.
+  const payload: Record<string, unknown> = {
+    schemaVersion: tokens.schemaVersion,
     generatedAt: new Date().toISOString(),
-    theme: {
-      mode: tokens.theme.mode,
-      palette: tokens.theme.palette,
-      radius: tokens.theme.radius,
-      spacing: tokens.theme.spacing,
-      typography: tokens.theme.typography
-    },
+    theme: tokens.theme,
+    effects: tokens.effects,
+    interaction: tokens.interaction,
     button: tokens.button,
     card: tokens.card,
-    effects: {
-      border: tokens.effects.border,
-      shadow: tokens.effects.shadow,
-      glow: tokens.effects.glow,
-      glass: tokens.effects.glass,
-      noise: tokens.effects.noise,
-      gradient: tokens.effects.gradient
-    },
-    interaction: tokens.interaction
-  }, null, 2);
+    input: tokens.input,
+    badge: tokens.badge,
+    avatar: tokens.avatar,
+    checkbox: tokens.checkbox
+  };
+
+  const code = JSON.stringify(payload, null, 2);
 
   return {
     code,
