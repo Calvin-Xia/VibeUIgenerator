@@ -144,3 +144,45 @@ describe('interaction normalization', () => {
     expect(normalized.interaction.hover.lift).toBe(4);
   });
 });
+
+describe('badge status color normalization', () => {
+  const withStatus = (statusColors: unknown) =>
+    ({
+      ...baseTokens,
+      badge: { ...baseTokens.badge, statusColors }
+    }) as typeof baseTokens;
+
+  it('normalizes status colors to six-digit hex', () => {
+    const normalized = normalizeTokenColors(
+      withStatus({
+        success: 'rgb(0, 128, 0)',
+        error: 'hsl(0, 100%, 50%)',
+        warning: '#ABCDEF'
+      })
+    );
+
+    expect(normalized.badge.statusColors).toEqual({
+      success: '#008000',
+      error: '#ff0000',
+      warning: '#abcdef'
+    });
+  });
+
+  it('rejects alpha-bearing status colors', () => {
+    expect(() =>
+      normalizeTokenColors(
+        withStatus({
+          success: 'rgba(0, 0, 0, 0.5)',
+          error: '#ff0000',
+          warning: '#ffaa00'
+        })
+      )
+    ).toThrow(/badge\.statusColors\.success/);
+  });
+
+  it('leaves absent status colors untouched', () => {
+    const normalized = normalizeTokenColors(baseTokens);
+
+    expect(normalized.badge.statusColors).toBeUndefined();
+  });
+});

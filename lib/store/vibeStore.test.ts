@@ -128,3 +128,48 @@ describe('vibe store color normalization', () => {
     expect(getState().tokens.interaction.hover.lift).toBe(6);
   });
 });
+
+describe('nested token paths', () => {
+  it('writes nested badge status colors', () => {
+    const { actions, getState } = createTestHarness();
+
+    actions.setToken('badge.statusColors.success', '#123456');
+    actions.setToken('badge.statusColors.error', 'rgb(255, 0, 0)');
+
+    expect(getState().tokens.badge.statusColors?.success).toBe('#123456');
+    expect(getState().tokens.badge.statusColors?.error).toBe('#ff0000');
+  });
+
+  it('backfills status colors for presets that omit them', () => {
+    // Built-in presets never define statusColors; without a backfill the nested
+    // path above would be unwritable after applying one.
+    const presetTokens = cloneTokens(storeModule.DEFAULT_TOKENS);
+    delete presetTokens.badge.statusColors;
+
+    const { actions, getState } = createTestHarness();
+    actions.applyPreset({ id: 'no-status', name: 'No Status', tokens: presetTokens });
+
+    expect(getState().tokens.badge.statusColors).toEqual(
+      storeModule.DEFAULT_TOKENS.badge.statusColors
+    );
+  });
+
+  it('ignores an unknown path instead of throwing', () => {
+    const { actions, getState } = createTestHarness();
+    const before = getState().tokens;
+
+    expect(() => actions.setToken('button.nonexistent.leaf', 1)).not.toThrow();
+    expect(getState().tokens).toEqual(before);
+  });
+
+  it('coalesces consecutive edits of one control into a single undo step', () => {
+    const { actions, getState } = createTestHarness();
+
+    actions.setToken('button.radius', 4);
+    actions.setToken('button.radius', 5);
+    actions.setToken('button.radius', 6);
+
+    expect(getState().ui.history.entries).toHaveLength(1);
+    expect(getState().tokens.button.radius).toBe(6);
+  });
+});

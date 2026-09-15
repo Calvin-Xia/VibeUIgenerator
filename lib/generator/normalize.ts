@@ -109,6 +109,23 @@ export function normalizeTokenColors(tokens: VibeTokens): VibeTokens {
   normalized.avatar.fallbackBg = normalizeRequiredHexColor(normalized.avatar.fallbackBg, 'avatar.fallbackBg');
   normalized.avatar.fallbackText = normalizeRequiredHexColor(normalized.avatar.fallbackText, 'avatar.fallbackText');
 
+  // Status colors are user-editable like any other colour, so they must not
+  // skip the six-digit hex contract the rest of the palette follows.
+  if (normalized.badge.statusColors) {
+    normalized.badge.statusColors.success = normalizeRequiredHexColor(
+      normalized.badge.statusColors.success,
+      'badge.statusColors.success'
+    );
+    normalized.badge.statusColors.error = normalizeRequiredHexColor(
+      normalized.badge.statusColors.error,
+      'badge.statusColors.error'
+    );
+    normalized.badge.statusColors.warning = normalizeRequiredHexColor(
+      normalized.badge.statusColors.warning,
+      'badge.statusColors.warning'
+    );
+  }
+
   return normalized;
 }
 
@@ -233,6 +250,12 @@ function getTokenValidationError(tokens: unknown): string | null {
     assertNumber(tokens.badge.fontSize, 'badge.fontSize');
     assertNumber(tokens.badge.fontWeight, 'badge.fontWeight');
     assertEnum(tokens.badge.variant, 'badge.variant', new Set(['solid', 'outline', 'soft']));
+    if (tokens.badge.statusColors !== undefined) {
+      assertRecord(tokens.badge.statusColors, 'badge.statusColors');
+      assertHexColor(tokens.badge.statusColors.success, 'badge.statusColors.success');
+      assertHexColor(tokens.badge.statusColors.error, 'badge.statusColors.error');
+      assertHexColor(tokens.badge.statusColors.warning, 'badge.statusColors.warning');
+    }
 
     assertRecord(tokens.avatar, 'avatar');
     assertNumber(tokens.avatar.size, 'avatar.size');
@@ -332,6 +355,49 @@ export function addRecentScheme(tokens: VibeTokens): void {
     }
   } catch (error) {
     console.error('Failed to save recent scheme:', error);
+  }
+}
+
+const RECENT_SCHEME_DELAY_MS = 800;
+
+let pendingRecentScheme: VibeTokens | null = null;
+let recentSchemeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Throttled variant of {@link addRecentScheme} for interactive edits.
+ *
+ * Dragging a slider fires many updates per second; writing every one of them
+ * meant a synchronous localStorage read + parse + stringify + write per frame.
+ * This defers the write until edits settle. Call {@link flushRecentScheme} to
+ * force it (tests, or before unloading the page).
+ */
+export function scheduleRecentScheme(tokens: VibeTokens): void {
+  if (typeof window === 'undefined') return;
+
+  pendingRecentScheme = tokens;
+
+  if (recentSchemeTimer !== null) {
+    return;
+  }
+
+  recentSchemeTimer = setTimeout(() => {
+    recentSchemeTimer = null;
+    flushRecentScheme();
+  }, RECENT_SCHEME_DELAY_MS);
+}
+
+/** Immediately persists any scheme queued by {@link scheduleRecentScheme}. */
+export function flushRecentScheme(): void {
+  if (recentSchemeTimer !== null) {
+    clearTimeout(recentSchemeTimer);
+    recentSchemeTimer = null;
+  }
+
+  const pending = pendingRecentScheme;
+  pendingRecentScheme = null;
+
+  if (pending) {
+    addRecentScheme(pending);
   }
 }
 

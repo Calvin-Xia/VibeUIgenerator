@@ -9,7 +9,8 @@ import {
   canRedo,
   getHistoryLength,
   getCurrentIndex,
-  clearHistory
+  clearHistory,
+  HISTORY_COALESCE_WINDOW_MS
 } from './history';
 import { VibeTokens } from '@/lib/types/tokens';
 
@@ -253,5 +254,90 @@ describe('History Module', () => {
 
     expect(history.entries).toHaveLength(0);
     expect(history.currentIndex).toBe(-1);
+  });
+});
+
+describe('history entry coalescing', () => {
+  it('merges rapid edits to the same control into one entry', () => {
+    // Dragging a slider fires many updates; each should not become its own
+    // undo step.
+    let history = createHistory();
+    history = pushEntry(history, createMockTokens(), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1000
+    });
+
+    for (let i = 1; i <= 20; i++) {
+      history = pushEntry(history, createMockTokens('#ff0000'), 'Changed accent', {
+        coalesceKey: 'theme.palette.accent',
+        now: 1000 + i * 10
+      });
+    }
+
+    expect(getHistoryLength(history)).toBe(1);
+    expect(getCurrentTokens(history)?.theme.palette.accent).toBe('#ff0000');
+  });
+
+  it('starts a new entry once the coalescing window has elapsed', () => {
+    let history = createHistory();
+    history = pushEntry(history, createMockTokens(), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1000
+    });
+    history = pushEntry(history, createMockTokens('#00ff00'), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1000 + HISTORY_COALESCE_WINDOW_MS + 1
+    });
+
+    expect(getHistoryLength(history)).toBe(2);
+  });
+
+  it('does not merge edits to different controls', () => {
+    let history = createHistory();
+    history = pushEntry(history, createMockTokens(), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1000
+    });
+    history = pushEntry(history, createMockTokens('#00ff00'), 'Changed radius', {
+      coalesceKey: 'button.radius',
+      now: 1010
+    });
+
+    expect(getHistoryLength(history)).toBe(2);
+  });
+
+  it('keeps coalescing only when entries are unkeyed', () => {
+    let history = createHistory();
+    history = pushEntry(history, createMockTokens(), 'Step 1', { now: 1000 });
+    history = pushEntry(history, createMockTokens('#00ff00'), 'Step 2', { now: 1005 });
+
+    expect(getHistoryLength(history)).toBe(2);
+  });
+
+  it('does not resurrect a truncated entry after an undo', () => {
+    let history = createHistory();
+    history = pushEntry(history, createMockTokens(), 'Start', { coalesceKey: 'button.radius', now: 1000 });
+    history = pushEntry(history, createMockTokens('#111111'), 'Changed radius', {
+      coalesceKey: 'button.radius',
+      now: 1010
+    });
+    history = pushEntry(history, createMockTokens('#999999'), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1020
+    });
+    expect(getHistoryLength(history)).toBe(2);
+
+    history = undo(history);
+    expect(getCurrentIndex(history)).toBe(0);
+
+    // The accent entry sits after the cursor, so it is dropped; the new edit
+    // must not merge into it even though it uses the same coalesce key.
+    history = pushEntry(history, createMockTokens('#222222'), 'Changed accent', {
+      coalesceKey: 'theme.palette.accent',
+      now: 1030
+    });
+
+    expect(getHistoryLength(history)).toBe(2);
+    expect(getCurrentTokens(history)?.theme.palette.accent).toBe('#222222');
   });
 });

@@ -8,6 +8,7 @@ import {
   importFromJSON,
   validateTokens,
   addRecentScheme,
+  scheduleRecentScheme,
   normalizeTokenColors
 } from '@/lib/generator/normalize';
 import {
@@ -156,7 +157,12 @@ function migrateTokens(tokens: Partial<VibeTokens>): VibeTokens {
   const migrated = {
     ...tokens,
     input: tokens.input ?? DEFAULT_TOKENS.input,
-    badge: tokens.badge ?? DEFAULT_TOKENS.badge,
+    badge: {
+      ...(tokens.badge ?? DEFAULT_TOKENS.badge),
+      // Built-in presets omit statusColors; backfill it so the nested token path
+      // stays writable and preset switching never silently drops the colours.
+      statusColors: tokens.badge?.statusColors ?? DEFAULT_TOKENS.badge.statusColors
+    },
     avatar: tokens.avatar ?? DEFAULT_TOKENS.avatar,
     checkbox: tokens.checkbox ?? DEFAULT_TOKENS.checkbox
   };
@@ -361,10 +367,22 @@ export const createActions = (set: (partial: Partial<StoreState> | ((state: Stor
       let current: any = newTokens;
 
       for (let i = 0; i < keys.length - 1; i++) {
-        current = current[keys[i]];
+        const next = current?.[keys[i]];
+        if (typeof next !== 'object' || next === null) {
+          console.warn(`Discarding token update for unknown path ${path}.`);
+          return {};
+        }
+        current = next;
       }
 
-      current[keys[keys.length - 1]] = value;
+      const leaf = keys[keys.length - 1];
+      if (!(leaf in current)) {
+        // Optional tokens (e.g. theme.palette.accent2) may legitimately be
+        // absent; creating them is fine, but surface it so typos are visible.
+        console.warn(`Setting token key ${path} that was not present.`);
+      }
+
+      current[leaf] = value;
 
       if (path === 'theme.radius.baseRadius') {
         newTokens.button.radius = Math.min(Math.max(Number(value) - 4, 0), 32);
@@ -377,9 +395,14 @@ export const createActions = (set: (partial: Partial<StoreState> | ((state: Stor
         return {};
       }
 
-      addRecentScheme(normalizedTokens);
+      // Editing one control repeatedly (slider drag) coalesces into a single
+      // history entry, and the localStorage write is deferred, so a drag no
+      // longer costs a synchronous storage round-trip per frame.
+      scheduleRecentScheme(normalizedTokens);
 
-      const newHistory = pushEntry(state.ui.history, normalizedTokens, `Changed ${path}`);
+      const newHistory = pushEntry(state.ui.history, normalizedTokens, `Changed ${path}`, {
+        coalesceKey: path
+      });
 
       return {
         tokens: normalizedTokens,
