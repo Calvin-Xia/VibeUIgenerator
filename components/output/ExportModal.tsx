@@ -155,8 +155,9 @@ export function ExportModal({ isOpen, onClose, defaultComponent = 'button' }: Ex
 
   const handleDownloadAll = async () => {
     setIsGenerating(true);
+    const formats = Object.keys(allExports) as ExportFormat[];
     try {
-      for (const format of Object.keys(allExports) as ExportFormat[]) {
+      for (const format of formats) {
         const exportData = allExports[format];
         const blob = new Blob([exportData.code], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
@@ -172,7 +173,7 @@ export function ExportModal({ isOpen, onClose, defaultComponent = 'button' }: Ex
 
       toast({
         title: 'All files downloaded!',
-        description: '6 export files have been downloaded'
+        description: `${formats.length} export files have been downloaded`
       });
     } catch {
       toast({
