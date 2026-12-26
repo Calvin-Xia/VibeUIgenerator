@@ -1,5 +1,12 @@
-import { VibeTokens, ComponentType } from '@/lib/types/tokens';
-import { hexToRgb, withOpacity, generateGradientStops } from './color';
+import {
+  getHoverShadow,
+  interactionTransition,
+  getButtonStyles,
+  getCardStyles,
+  getCanvasStyles,
+} from './styles';
+import { VibeTokens, ComponentType, componentTypes } from '@/lib/types/tokens';
+import { hexToRgb, withOpacity, readableTextOn } from './color';
 import { resolveInteractionMotion } from './interaction';
 import { shadowFromElevation } from './shadow';
 import { generateFigmaTokens } from './figma';
@@ -10,7 +17,28 @@ export { generateFigmaTokens } from './figma';
 export { generateStyleDictionary } from './styleDictionary';
 export { generateStyledComponents, generateEmotion } from './cssInJs';
 
-export type ExportFormat = 'react' | 'vue' | 'html' | 'tailwind' | 'css' | 'json' | 'figma' | 'styleDictionary' | 'styledComponents' | 'emotion';
+export const formats = {
+  react: { label: 'React', generate: generateReactComponent },
+  vue: { label: 'Vue', generate: generateVueComponent },
+  html: { label: 'HTML', generate: generateHTMLSnippets },
+  tailwind: { label: 'Tailwind', generate: generateTailwindConfig },
+  css: { label: 'CSS', generate: generateCSSVariables },
+  json: { label: 'JSON', generate: generateJSONTokens },
+  figma: { label: 'Figma', generate: generateFigmaTokens },
+  styleDictionary: { label: 'Style Dictionary', generate: generateStyleDictionary },
+  styledComponents: { label: 'Styled Components', generate: generateStyledComponents },
+  emotion: { label: 'Emotion', generate: generateEmotion },
+};
+export type ExportFormat = keyof typeof formats;
+export const formatKeys = Object.keys(formats) as ExportFormat[];
+
+export function generateExport(
+  tokens: VibeTokens,
+  format: ExportFormat,
+  component: ComponentType = 'button'
+) {
+  return formats[format].generate(tokens, component);
+}
 
 export interface ExportResult {
   code: string;
@@ -18,114 +46,67 @@ export interface ExportResult {
   language: string;
 }
 
-interface ResolvedCardExportStyles {
-  backgroundColor: string;
-  border: string;
-  borderRadius: number;
-  padding: number;
-  fontFamily: string;
-  fontSize: number;
-  fontWeight: number;
-  letterSpacing: string;
-  color: string;
-  boxShadow: string;
-  transition: string;
-  cursor: 'pointer';
-  hoverTranslateY: number;
-  glowBorderRadius: number;
-  backdropFilter?: string;
-  webkitBackdropFilter?: string;
-}
-
-function resolveCardExportStyles(tokens: VibeTokens): ResolvedCardExportStyles {
-  const { theme, effects, interaction, card } = tokens;
-  const interactionMotion = resolveInteractionMotion(interaction);
-
-  let backgroundColor = withOpacity(theme.palette.surface, card.surfaceAlpha);
-  let border = `${effects.border.width}px solid ${withOpacity(theme.palette.border, card.borderAlpha)}`;
-  let backdropFilter: string | undefined;
-  let webkitBackdropFilter: string | undefined;
-
-  if (effects.glass.enabled) {
-    backgroundColor = withOpacity(theme.palette.surface, effects.glass.opacity);
-    border = `${effects.border.width}px solid ${withOpacity(theme.palette.border, 0.2)}`;
-    backdropFilter = `blur(${effects.glass.blur}px) saturate(${effects.glass.saturation})`;
-    webkitBackdropFilter = backdropFilter;
-  }
-
+function resolveCardExportStyles(tokens: VibeTokens) {
+  const styles = getCardStyles(tokens);
   return {
-    backgroundColor,
-    border,
-    borderRadius: card.radius,
-    padding: card.padding,
-    fontFamily: theme.typography.fontFamily,
-    fontSize: theme.typography.fontSize,
-    fontWeight: theme.typography.fontWeight,
-    letterSpacing: `${theme.typography.letterSpacing}em`,
-    color: theme.palette.text,
-    boxShadow: shadowFromElevation({
-      elevation: effects.shadow.elevation,
-      softness: effects.shadow.softness,
-      spread: effects.shadow.spread,
-      color: effects.shadow.color
-    }),
-    transition: `all ${interaction.transition.duration}ms ${interaction.transition.easing}`,
+    ...styles,
     cursor: 'pointer',
-    hoverTranslateY: interactionMotion.hoverTranslateY,
-    glowBorderRadius: card.radius + 8,
-    backdropFilter,
-    webkitBackdropFilter
+    hoverTranslateY: resolveInteractionMotion(tokens.interaction).hoverTranslateY,
+    glowBorderRadius: tokens.card.radius + 8,
   };
 }
 
+type ResolvedCardExportStyles = ReturnType<typeof resolveCardExportStyles>;
+
 function renderReactCardBackdropLines(styles: ResolvedCardExportStyles): string {
-  if (!styles.backdropFilter || !styles.webkitBackdropFilter) {
+  if (!styles.backdropFilter || !styles.WebkitBackdropFilter) {
     return '';
   }
 
   return `
     backdropFilter: '${styles.backdropFilter}',
-    WebkitBackdropFilter: '${styles.webkitBackdropFilter}',`;
+    WebkitBackdropFilter: '${styles.WebkitBackdropFilter}',`;
 }
 
 function renderVueCardBackdropLines(styles: ResolvedCardExportStyles): string {
-  if (!styles.backdropFilter || !styles.webkitBackdropFilter) {
+  if (!styles.backdropFilter || !styles.WebkitBackdropFilter) {
     return '';
   }
 
   return `
   backdropFilter: '${styles.backdropFilter}',
-  WebkitBackdropFilter: '${styles.webkitBackdropFilter}',`;
+  WebkitBackdropFilter: '${styles.WebkitBackdropFilter}',`;
 }
 
 function renderCssCardBackdropLines(styles: ResolvedCardExportStyles): string {
-  if (!styles.backdropFilter || !styles.webkitBackdropFilter) {
+  if (!styles.backdropFilter || !styles.WebkitBackdropFilter) {
     return '';
   }
 
   return `
   backdrop-filter: ${styles.backdropFilter};
-  -webkit-backdrop-filter: ${styles.webkitBackdropFilter};`;
+  -webkit-backdrop-filter: ${styles.WebkitBackdropFilter};`;
+}
+
+function buttonAppearance(tokens: VibeTokens) {
+  const { effects, button } = tokens;
+  const variants = (['solid', 'outline', 'ghost'] as const).map((variant) => {
+    const { backgroundColor, color, border, backdropFilter, WebkitBackdropFilter } =
+      getButtonStyles({ ...tokens, button: { ...button, variant } });
+    return [variant, { backgroundColor, color, border, backdropFilter, WebkitBackdropFilter }];
+  });
+  return {
+    variants: JSON.stringify(Object.fromEntries(variants), null, 2),
+    mainShadow: shadowFromElevation(effects.shadow),
+    hoverShadow: getHoverShadow(tokens),
+  };
 }
 
 function generateReactButtonComponent(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, button } = tokens;
+  const { theme, interaction, button } = tokens;
   const interactionMotion = resolveInteractionMotion(interaction);
 
-  const mainShadow = shadowFromElevation({
-    elevation: effects.shadow.elevation,
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread,
-    color: effects.shadow.color
-  });
-
-  const hoverShadow = shadowFromElevation({
-    elevation: Math.min(effects.shadow.elevation + 2, 24),
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread + 2,
-    color: effects.shadow.color
-  });
-
+  const { variants, mainShadow, hoverShadow } = buttonAppearance(tokens);
   const code = `'use client';
 
 import React, { useState } from 'react';
@@ -138,26 +119,10 @@ export interface VibeButtonProps {
   onClick?: () => void;
 }
 
-const buttonStyles = {
-  solid: {
-    backgroundColor: '${theme.palette.accent}',
-    color: '${button.override.text || theme.palette.text}',
-    border: '${effects.border.width}px solid ${withOpacity(theme.palette.border, effects.border.opacity)}',
-  },
-  outline: {
-    backgroundColor: 'transparent',
-    color: '${theme.palette.accent}',
-    border: '${effects.border.width}px solid ${theme.palette.accent}',
-  },
-  ghost: {
-    backgroundColor: 'transparent',
-    color: '${theme.palette.accent}',
-    border: 'transparent',
-  }
-};
+const buttonStyles = ${variants};
 
 export function VibeButton({
-  variant = 'solid',
+  variant = '${button.variant}',
   size = 'md',
   disabled = false,
   children = 'Click Me',
@@ -179,17 +144,18 @@ export function VibeButton({
     gap: '0.5em',
     height: sizeMap[size].height,
     padding: sizeMap[size].padding,
-    fontFamily: '${theme.typography.fontFamily}',
+    fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
     fontSize: sizeMap[size].fontSize,
     fontWeight: ${theme.typography.fontWeight},
     letterSpacing: '${theme.typography.letterSpacing}em',
-    borderRadius: ${button.radius}px,
+    borderRadius: ${button.radius},
     cursor: disabled ? 'not-allowed' : 'pointer',
-    transition: 'all ${interaction.transition.duration}ms ${interaction.transition.easing}',
+    transition: '${interactionTransition(tokens)}',
     outline: 'none',
     opacity: disabled ? 0.5 : 1,
     pointerEvents: disabled ? 'none' : 'auto',
     transform: isActive ? 'translateY(${interactionMotion.activeTranslateY}px)' : isHovered ? 'translateY(${interactionMotion.hoverTranslateY}px)' : 'translateY(0)',
+    filter: isActive ? 'brightness(${1 - interaction.active.darken})' : isHovered ? 'brightness(${1 + interaction.hover.brighten})' : 'none',
     boxShadow: isHovered ? '${hoverShadow}' : '${mainShadow}',
     ...buttonStyles[variant]
   };
@@ -218,7 +184,7 @@ export default VibeButton;
   return {
     code,
     filename: 'vibebutton.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
@@ -242,7 +208,7 @@ export function VibeCard({
     display: 'flex',
     flexDirection: 'column',
     padding: ${styles.padding},
-    fontFamily: '${styles.fontFamily}',
+    fontFamily: ${JSON.stringify(styles.fontFamily)},
     fontSize: ${styles.fontSize},
     fontWeight: ${styles.fontWeight},
     letterSpacing: '${styles.letterSpacing}',
@@ -253,7 +219,7 @@ export function VibeCard({
     boxShadow: '${styles.boxShadow}',
     transition: '${styles.transition}',
     cursor: '${styles.cursor}',
-    transform: isHovered ? 'translateY(${styles.hoverTranslateY}px)' : 'translateY(0)'${renderReactCardBackdropLines(styles)}
+    transform: isHovered ? 'translateY(${styles.hoverTranslateY}px)' : 'translateY(0)',${renderReactCardBackdropLines(styles)}
   };
 
   return (
@@ -273,12 +239,12 @@ export default VibeCard;
   return {
     code,
     filename: 'vibecard.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
 function generateReactInputComponent(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, input } = tokens;
+  const { theme, effects, input } = tokens;
 
   const code = `'use client';
 
@@ -302,16 +268,16 @@ export function VibeInput({
   const baseStyle: React.CSSProperties = {
     height: ${input.height},
     padding: '${theme.spacing.paddingY}px ${theme.spacing.paddingX}px',
-    fontFamily: '${theme.typography.fontFamily}',
+    fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
     fontSize: ${theme.typography.fontSize},
     fontWeight: ${theme.typography.fontWeight},
     letterSpacing: '${theme.typography.letterSpacing}em',
-    borderRadius: ${input.radius}px,
+    borderRadius: ${input.radius},
     border: '${input.borderWidth}px solid ${withOpacity(theme.palette.border, effects.border.opacity)}',
     backgroundColor: '${theme.palette.surface}',
     color: '${theme.palette.text}',
     outline: 'none',
-    transition: 'all ${interaction.transition.duration}ms ${interaction.transition.easing}',
+    transition: '${interactionTransition(tokens)}',
     boxShadow: isFocused
       ? '0 0 0 ${input.focusRingWidth + input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0.25)}'
       : '0 0 0 ${input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0)}',
@@ -341,7 +307,7 @@ export default VibeInput;
   return {
     code,
     filename: 'vibeinput.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
@@ -365,17 +331,17 @@ export function VibeBadge({
     display: 'inline-flex',
     alignItems: 'center',
     padding: '${badge.paddingY}px ${badge.paddingX}px',
-    fontFamily: '${theme.typography.fontFamily}',
+    fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
     fontSize: ${badge.fontSize},
     fontWeight: ${badge.fontWeight},
-    borderRadius: ${badge.radius}px,
+    borderRadius: ${badge.radius},
     lineHeight: 1
   };
 
   const variantStyles: Record<string, React.CSSProperties> = {
     solid: {
       backgroundColor: '${theme.palette.accent}',
-      color: '#ffffff'
+      color: '${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })}'
     },
     outline: {
       backgroundColor: 'transparent',
@@ -401,7 +367,7 @@ export default VibeBadge;
   return {
     code,
     filename: 'vibebadge.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
@@ -426,7 +392,7 @@ export function VibeAvatar({
   const containerStyle: React.CSSProperties = {
     width: ${avatar.size},
     height: ${avatar.size},
-    borderRadius: '${avatar.radius}',
+    borderRadius: ${avatar.radius},
     border: '${avatar.borderWidth}px solid ${theme.palette.border}',
     overflow: 'hidden',
     display: 'flex',
@@ -439,7 +405,7 @@ export function VibeAvatar({
     color: '${avatar.fallbackText}',
     fontSize: ${Math.round(avatar.size * 0.4)},
     fontWeight: 600,
-    fontFamily: '${theme.typography.fontFamily}'
+    fontFamily: ${JSON.stringify(theme.typography.fontFamily)}
   };
 
   return (
@@ -459,7 +425,7 @@ export default VibeAvatar;
   return {
     code,
     filename: 'vibeavatar.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
@@ -496,7 +462,7 @@ export function VibeCheckbox({
   const boxStyle: React.CSSProperties = {
     width: ${checkbox.size},
     height: ${checkbox.size},
-    borderRadius: ${checkbox.radius}px,
+    borderRadius: ${checkbox.radius},
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -511,11 +477,11 @@ export function VibeCheckbox({
   const indicatorStyle: React.CSSProperties = {
     width: ${checkbox.checkSize},
     height: ${checkbox.checkSize},
-    color: '#ffffff'
+    color: '${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })}'
   };
 
   const labelStyle: React.CSSProperties = {
-    fontFamily: '${theme.typography.fontFamily}',
+    fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
     fontSize: ${theme.typography.fontSize},
     color: '${theme.palette.text}',
     opacity: disabled ? 0.5 : 1,
@@ -526,9 +492,11 @@ export function VibeCheckbox({
     <div style={{ display: 'flex', alignItems: 'center' }} onClick={handleClick}>
       <div style={boxStyle}>
         {isChecked && (
-          '${checkbox.indicatorStyle === 'check'
-            ? `<svg style={indicatorStyle} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>`
-            : `<div style={{ ...indicatorStyle, backgroundColor: '#ffffff', borderRadius: '50%' }} />`}'
+          ${
+            checkbox.indicatorStyle === 'check'
+              ? `<svg style={indicatorStyle} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>`
+              : `<div style={{ ...indicatorStyle, backgroundColor: 'currentColor', borderRadius: '50%' }} />`
+          }
         )}
       </div>
       <span style={labelStyle}>{label}</span>
@@ -542,40 +510,37 @@ export default VibeCheckbox;
   return {
     code,
     filename: 'vibecheckbox.tsx',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
-export function generateReactComponent(tokens: VibeTokens, componentType: ComponentType = 'button'): ExportResult {
+export function generateReactComponent(
+  tokens: VibeTokens,
+  componentType: ComponentType = 'button'
+): ExportResult {
   switch (componentType) {
-    case 'button': return generateReactButtonComponent(tokens);
-    case 'card': return generateReactCardComponent(tokens);
-    case 'input': return generateReactInputComponent(tokens);
-    case 'badge': return generateReactBadgeComponent(tokens);
-    case 'avatar': return generateReactAvatarComponent(tokens);
-    case 'checkbox': return generateReactCheckboxComponent(tokens);
-    default: return generateReactButtonComponent(tokens);
+    case 'button':
+      return generateReactButtonComponent(tokens);
+    case 'card':
+      return generateReactCardComponent(tokens);
+    case 'input':
+      return generateReactInputComponent(tokens);
+    case 'badge':
+      return generateReactBadgeComponent(tokens);
+    case 'avatar':
+      return generateReactAvatarComponent(tokens);
+    case 'checkbox':
+      return generateReactCheckboxComponent(tokens);
+    default:
+      return generateReactButtonComponent(tokens);
   }
 }
 
 function generateVueButtonComponent(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, button } = tokens;
+  const { theme, interaction, button } = tokens;
   const interactionMotion = resolveInteractionMotion(interaction);
 
-  const mainShadow = shadowFromElevation({
-    elevation: effects.shadow.elevation,
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread,
-    color: effects.shadow.color
-  });
-
-  const hoverShadow = shadowFromElevation({
-    elevation: Math.min(effects.shadow.elevation + 2, 24),
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread + 2,
-    color: effects.shadow.color
-  });
-
+  const { variants, mainShadow, hoverShadow } = buttonAppearance(tokens);
   const code = `<script setup lang="ts">
 import { ref, computed } from 'vue';
 
@@ -586,7 +551,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  variant: 'solid',
+  variant: '${button.variant}',
   size: 'md',
   disabled: false
 });
@@ -597,6 +562,7 @@ const emit = defineEmits<{
 
 const isHovered = ref(false);
 const isActive = ref(false);
+const buttonStyles = ${variants};
 
 const sizeMap = {
   sm: { height: ${Math.round(button.height * 0.75)}, padding: '6px 12px', fontSize: '${Math.round(theme.typography.fontSize * 0.875)}px' },
@@ -609,21 +575,20 @@ const baseStyles = computed(() => ({
   alignItems: 'center' as const,
   justifyContent: 'center' as const,
   gap: '0.5em',
-  height: sizeMap[props.size].height,
+  height: sizeMap[props.size].height + 'px',
   padding: sizeMap[props.size].padding,
-  fontFamily: '${theme.typography.fontFamily}',
+  fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
   fontSize: sizeMap[props.size].fontSize,
   fontWeight: ${theme.typography.fontWeight},
   letterSpacing: '${theme.typography.letterSpacing}em',
   borderRadius: '${button.radius}px',
   cursor: props.disabled ? 'not-allowed' : 'pointer',
-  transition: 'all ${interaction.transition.duration}ms ${interaction.transition.easing}',
+  transition: '${interactionTransition(tokens)}',
   opacity: props.disabled ? 0.5 : 1,
   pointerEvents: props.disabled ? 'none' : 'auto' as const,
   transform: isActive.value ? 'translateY(${interactionMotion.activeTranslateY}px)' : isHovered.value ? 'translateY(${interactionMotion.hoverTranslateY}px)' : 'translateY(0)',
-  backgroundColor: props.variant === 'solid' ? '${theme.palette.accent}' : 'transparent',
-  color: props.variant === 'solid' ? '${button.override.text || theme.palette.text}' : '${theme.palette.accent}',
-  border: '${effects.border.width}px solid ${withOpacity(theme.palette.border, effects.border.opacity)}',
+  ...buttonStyles[props.variant],
+  filter: isActive.value ? 'brightness(${1 - interaction.active.darken})' : isHovered.value ? 'brightness(${1 + interaction.hover.brighten})' : 'none',
   boxShadow: isHovered.value ? '${hoverShadow}' : '${mainShadow}'
 }));
 
@@ -658,7 +623,7 @@ button {
   return {
     code,
     filename: 'vibebutton.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
@@ -674,7 +639,7 @@ const baseStyles = computed(() => ({
   display: 'flex' as const,
   flexDirection: 'column' as const,
   padding: '${styles.padding}px',
-  fontFamily: '${styles.fontFamily}',
+  fontFamily: ${JSON.stringify(styles.fontFamily)},
   fontSize: '${styles.fontSize}px',
   fontWeight: ${styles.fontWeight},
   letterSpacing: '${styles.letterSpacing}',
@@ -685,7 +650,7 @@ const baseStyles = computed(() => ({
   boxShadow: '${styles.boxShadow}',
   transition: '${styles.transition}',
   cursor: '${styles.cursor}',
-  transform: isHovered.value ? 'translateY(${styles.hoverTranslateY}px)' : 'translateY(0)'${renderVueCardBackdropLines(styles)}
+  transform: isHovered.value ? 'translateY(${styles.hoverTranslateY}px)' : 'translateY(0)',${renderVueCardBackdropLines(styles)}
 }));
 </script>
 
@@ -703,12 +668,12 @@ const baseStyles = computed(() => ({
   return {
     code,
     filename: 'vibecard.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
 function generateVueInputComponent(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, input } = tokens;
+  const { theme, effects, input } = tokens;
 
   const code = `<script setup lang="ts">
 import { ref, computed } from 'vue';
@@ -734,7 +699,7 @@ const isFocused = ref(false);
 const baseStyles = computed(() => ({
   height: '${input.height}px',
   padding: '${theme.spacing.paddingY}px ${theme.spacing.paddingX}px',
-  fontFamily: '${theme.typography.fontFamily}',
+  fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
   fontSize: '${theme.typography.fontSize}px',
   fontWeight: ${theme.typography.fontWeight},
   letterSpacing: '${theme.typography.letterSpacing}em',
@@ -743,7 +708,7 @@ const baseStyles = computed(() => ({
   backgroundColor: '${theme.palette.surface}',
   color: '${theme.palette.text}',
   outline: 'none',
-  transition: 'all ${interaction.transition.duration}ms ${interaction.transition.easing}',
+  transition: '${interactionTransition(tokens)}',
   boxShadow: isFocused.value
     ? '0 0 0 ${input.focusRingWidth + input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0.25)}'
     : '0 0 0 ${input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0)}',
@@ -775,7 +740,7 @@ function handleInput(event: Event) {
   return {
     code,
     filename: 'vibeinput.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
@@ -797,14 +762,14 @@ const baseStyles = computed(() => ({
   display: 'inline-flex' as const,
   alignItems: 'center' as const,
   padding: '${badge.paddingY}px ${badge.paddingX}px',
-  fontFamily: '${theme.typography.fontFamily}',
+  fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
   fontSize: '${badge.fontSize}px',
   fontWeight: ${badge.fontWeight},
   borderRadius: '${badge.radius}px',
   lineHeight: 1,
   ...(props.variant === 'solid' ? {
     backgroundColor: '${theme.palette.accent}',
-    color: '#ffffff'
+    color: '${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })}'
   } : props.variant === 'outline' ? {
     backgroundColor: 'transparent',
     border: '1px solid ${theme.palette.accent}',
@@ -826,7 +791,7 @@ const baseStyles = computed(() => ({
   return {
     code,
     filename: 'vibebadge.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
@@ -848,7 +813,7 @@ const props = withDefaults(defineProps<Props>(), {
 const containerStyle = {
   width: '${avatar.size}px',
   height: '${avatar.size}px',
-  borderRadius: '${avatar.radius}',
+  borderRadius: '${avatar.radius}px',
   border: '${avatar.borderWidth}px solid ${theme.palette.border}',
   overflow: 'hidden',
   display: 'flex',
@@ -861,7 +826,7 @@ const fallbackStyle = {
   color: '${avatar.fallbackText}',
   fontSize: '${Math.round(avatar.size * 0.4)}px',
   fontWeight: 600,
-  fontFamily: '${theme.typography.fontFamily}'
+  fontFamily: ${JSON.stringify(theme.typography.fontFamily)}
 };
 
 const imageStyle = {
@@ -882,7 +847,7 @@ const imageStyle = {
   return {
     code,
     filename: 'vibeavatar.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
@@ -928,11 +893,11 @@ const boxStyle = computed(() => ({
 const indicatorStyle = {
   width: '${checkbox.checkSize}px',
   height: '${checkbox.checkSize}px',
-  color: '#ffffff'
+  color: '${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })}'
 };
 
 const labelStyle = computed(() => ({
-  fontFamily: '${theme.typography.fontFamily}',
+  fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
   fontSize: '${theme.typography.fontSize}px',
   color: '${theme.palette.text}',
   opacity: props.disabled ? 0.5 : 1,
@@ -949,9 +914,11 @@ function handleClick() {
 <template>
   <div style="display: flex; align-items: center" @click="handleClick">
     <div :style="boxStyle">
-      ${checkbox.indicatorStyle === 'check'
-        ? `<svg v-if="isChecked" :style="indicatorStyle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>`
-        : `<div v-if="isChecked" :style="{ ...indicatorStyle, backgroundColor: '#ffffff', borderRadius: '50%' }" />`}
+      ${
+        checkbox.indicatorStyle === 'check'
+          ? `<svg v-if="isChecked" :style="indicatorStyle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>`
+          : `<div v-if="isChecked" :style="{ ...indicatorStyle, backgroundColor: 'currentColor', borderRadius: '50%' }" />`
+      }
     </div>
     <span :style="labelStyle">{{ label }}</span>
   </div>
@@ -961,19 +928,29 @@ function handleClick() {
   return {
     code,
     filename: 'vibecheckbox.vue',
-    language: 'vue'
+    language: 'vue',
   };
 }
 
-export function generateVueComponent(tokens: VibeTokens, componentType: ComponentType = 'button'): ExportResult {
+export function generateVueComponent(
+  tokens: VibeTokens,
+  componentType: ComponentType = 'button'
+): ExportResult {
   switch (componentType) {
-    case 'button': return generateVueButtonComponent(tokens);
-    case 'card': return generateVueCardComponent(tokens);
-    case 'input': return generateVueInputComponent(tokens);
-    case 'badge': return generateVueBadgeComponent(tokens);
-    case 'avatar': return generateVueAvatarComponent(tokens);
-    case 'checkbox': return generateVueCheckboxComponent(tokens);
-    default: return generateVueButtonComponent(tokens);
+    case 'button':
+      return generateVueButtonComponent(tokens);
+    case 'card':
+      return generateVueCardComponent(tokens);
+    case 'input':
+      return generateVueInputComponent(tokens);
+    case 'badge':
+      return generateVueBadgeComponent(tokens);
+    case 'avatar':
+      return generateVueAvatarComponent(tokens);
+    case 'checkbox':
+      return generateVueCheckboxComponent(tokens);
+    default:
+      return generateVueButtonComponent(tokens);
   }
 }
 
@@ -981,6 +958,7 @@ function generateHTMLButtonSnippet(tokens: VibeTokens): ExportResult {
   const { theme, effects, interaction, button } = tokens;
   const interactionMotion = resolveInteractionMotion(interaction);
 
+  const style = getButtonStyles(tokens);
   const code = `<!-- VibeUI Button - Generated by VibeUI Generator -->
 
 <style>
@@ -996,15 +974,22 @@ function generateHTMLButtonSnippet(tokens: VibeTokens): ExportResult {
   font-weight: ${theme.typography.fontWeight};
   letter-spacing: ${theme.typography.letterSpacing}em;
   border-radius: ${button.radius}px;
-  border: ${effects.border.width}px solid ${withOpacity(theme.palette.border, effects.border.opacity)};
-  background-color: ${button.variant === 'solid' ? theme.palette.accent : 'transparent'};
-  color: ${button.override.text || theme.palette.text};
+  border: ${style.border};
+  background-color: ${style.backgroundColor};
+  color: ${style.color};
+  box-shadow: ${style.boxShadow};${
+    style.backdropFilter
+      ? `
+  backdrop-filter: ${style.backdropFilter};`
+      : ''
+  }
   cursor: pointer;
-  transition: all ${interaction.transition.duration}ms ${interaction.transition.easing};
+  transition: ${interactionTransition(tokens)};
   outline: none;
 }
 
 .vibe-button:hover {
+  box-shadow: ${getHoverShadow(tokens)};
   transform: translateY(${interactionMotion.hoverTranslateY}px);
   filter: brightness(${1 + interaction.hover.brighten});
 }
@@ -1020,7 +1005,9 @@ function generateHTMLButtonSnippet(tokens: VibeTokens): ExportResult {
   pointer-events: none;
 }
 
-${effects.glow.enabled ? `
+${
+  effects.glow.enabled
+    ? `
 .vibe-button.has-glow {
   position: relative;
 }
@@ -1035,7 +1022,9 @@ ${effects.glow.enabled ? `
   opacity: 0.5;
   filter: blur(12px);
 }
-` : ''}
+`
+    : ''
+}
 </style>
 
 <!-- Button HTML -->
@@ -1047,7 +1036,7 @@ ${effects.glow.enabled ? `
   return {
     code,
     filename: 'vibe-button.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
@@ -1079,7 +1068,9 @@ function generateHTMLCardSnippet(tokens: VibeTokens): ExportResult {
   transform: translateY(${styles.hoverTranslateY}px);
 }
 
-${effects.glow.enabled ? `
+${
+  effects.glow.enabled
+    ? `
 .vibe-card.has-glow {
   position: relative;
 }
@@ -1094,7 +1085,9 @@ ${effects.glow.enabled ? `
   opacity: 0.5;
   filter: blur(12px);
 }
-` : ''}
+`
+    : ''
+}
 </style>
 
 <!-- Card HTML -->
@@ -1107,12 +1100,12 @@ ${effects.glow.enabled ? `
   return {
     code,
     filename: 'vibe-card.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
 function generateHTMLInputSnippet(tokens: VibeTokens): ExportResult {
-  const { theme, effects, interaction, input } = tokens;
+  const { theme, effects, input } = tokens;
 
   const code = `<!-- VibeUI Input - Generated by VibeUI Generator -->
 
@@ -1129,7 +1122,7 @@ function generateHTMLInputSnippet(tokens: VibeTokens): ExportResult {
   background-color: ${theme.palette.surface};
   color: ${theme.palette.text};
   outline: none;
-  transition: all ${interaction.transition.duration}ms ${interaction.transition.easing};
+  transition: ${interactionTransition(tokens)};
   box-shadow: 0 0 0 ${input.focusRingOffset}px ${withOpacity(theme.palette.accent, 0)};
   width: 100%;
   box-sizing: border-box;
@@ -1157,7 +1150,7 @@ function generateHTMLInputSnippet(tokens: VibeTokens): ExportResult {
   return {
     code,
     filename: 'vibe-input.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
@@ -1180,7 +1173,7 @@ function generateHTMLBadgeSnippet(tokens: VibeTokens): ExportResult {
 
 .vibe-badge--solid {
   background-color: ${theme.palette.accent};
-  color: #ffffff;
+  color: ${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })};
 }
 
 .vibe-badge--outline {
@@ -1204,7 +1197,7 @@ function generateHTMLBadgeSnippet(tokens: VibeTokens): ExportResult {
   return {
     code,
     filename: 'vibe-badge.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
@@ -1217,7 +1210,7 @@ function generateHTMLAvatarSnippet(tokens: VibeTokens): ExportResult {
 .vibe-avatar {
   width: ${avatar.size}px;
   height: ${avatar.size}px;
-  border-radius: ${avatar.radius};
+  border-radius: ${avatar.radius}px;
   border: ${avatar.borderWidth}px solid ${theme.palette.border};
   overflow: hidden;
   display: flex;
@@ -1249,7 +1242,7 @@ function generateHTMLAvatarSnippet(tokens: VibeTokens): ExportResult {
   return {
     code,
     filename: 'vibe-avatar.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
@@ -1291,7 +1284,7 @@ function generateHTMLCheckboxSnippet(tokens: VibeTokens): ExportResult {
 .vibe-checkbox__indicator {
   width: ${checkbox.checkSize}px;
   height: ${checkbox.checkSize}px;
-  color: #ffffff;
+  color: ${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })};
 }
 
 .vibe-checkbox__label {
@@ -1309,9 +1302,11 @@ function generateHTMLCheckboxSnippet(tokens: VibeTokens): ExportResult {
 <!-- Checkbox HTML -->
 <label class="vibe-checkbox">
   <div class="vibe-checkbox__box vibe-checkbox__box--checked">
-    ${checkbox.indicatorStyle === 'check'
-      ? '<svg class="vibe-checkbox__indicator" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>'
-      : '<div class="vibe-checkbox__indicator" style="background-color: #ffffff; border-radius: 50%;"></div>'}
+    ${
+      checkbox.indicatorStyle === 'check'
+        ? '<svg class="vibe-checkbox__indicator" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>'
+        : '<div class="vibe-checkbox__indicator" style="background-color: ${readableTextOn(theme.palette.accent, { preferred: theme.palette.text })}; border-radius: 50%;"></div>'
+    }
   </div>
   <span class="vibe-checkbox__label">Checkbox</span>
 </label>
@@ -1320,38 +1315,38 @@ function generateHTMLCheckboxSnippet(tokens: VibeTokens): ExportResult {
   return {
     code,
     filename: 'vibe-checkbox.html',
-    language: 'html'
+    language: 'html',
   };
 }
 
-export function generateHTMLSnippets(tokens: VibeTokens, componentType: ComponentType = 'button'): ExportResult {
+export function generateHTMLSnippets(
+  tokens: VibeTokens,
+  componentType: ComponentType = 'button'
+): ExportResult {
   switch (componentType) {
-    case 'button': return generateHTMLButtonSnippet(tokens);
-    case 'card': return generateHTMLCardSnippet(tokens);
-    case 'input': return generateHTMLInputSnippet(tokens);
-    case 'badge': return generateHTMLBadgeSnippet(tokens);
-    case 'avatar': return generateHTMLAvatarSnippet(tokens);
-    case 'checkbox': return generateHTMLCheckboxSnippet(tokens);
-    default: return generateHTMLButtonSnippet(tokens);
+    case 'button':
+      return generateHTMLButtonSnippet(tokens);
+    case 'card':
+      return generateHTMLCardSnippet(tokens);
+    case 'input':
+      return generateHTMLInputSnippet(tokens);
+    case 'badge':
+      return generateHTMLBadgeSnippet(tokens);
+    case 'avatar':
+      return generateHTMLAvatarSnippet(tokens);
+    case 'checkbox':
+      return generateHTMLCheckboxSnippet(tokens);
+    default:
+      return generateHTMLButtonSnippet(tokens);
   }
 }
 
 export function generateTailwindConfig(tokens: VibeTokens): ExportResult {
   const { theme, effects, interaction, button, card, input, badge } = tokens;
 
-  const baseShadow = shadowFromElevation({
-    elevation: effects.shadow.elevation,
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread,
-    color: effects.shadow.color
-  });
+  const baseShadow = shadowFromElevation(effects.shadow);
 
-  const hoverShadow = shadowFromElevation({
-    elevation: Math.min(effects.shadow.elevation + 2, 24),
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread + 2,
-    color: effects.shadow.color
-  });
+  const hoverShadow = getHoverShadow(tokens);
 
   const code = `/** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -1389,7 +1384,7 @@ module.exports = {
         'vibe-card': '${card.padding}px',
       },
       fontFamily: {
-        'vibe': ['${theme.typography.fontFamily}'],
+        'vibe': [${JSON.stringify(theme.typography.fontFamily)}],
       },
       fontSize: {
         'vibe': ['${theme.typography.fontSize}px', { lineHeight: '${Math.round(theme.typography.fontSize * 1.5)}px' }],
@@ -1410,7 +1405,7 @@ module.exports = {
   return {
     code,
     filename: 'tailwind.config.js',
-    language: 'javascript'
+    language: 'javascript',
   };
 }
 
@@ -1495,87 +1490,94 @@ export function generateCSSVariables(tokens: VibeTokens): ExportResult {
   --v-shadow-softness: ${effects.shadow.softness};
   --v-shadow-spread: ${effects.shadow.spread};
   --v-shadow-color: ${effects.shadow.color};
-  --v-shadow: ${shadowFromElevation({
-    elevation: effects.shadow.elevation,
-    softness: effects.shadow.softness,
-    spread: effects.shadow.spread,
-    color: effects.shadow.color
-  })};
+  --v-shadow: ${shadowFromElevation(effects.shadow)};
 
   /* Declares the scheme the tokens were authored for; the palette above is the
      single source of truth, so no second hardcoded palette is emitted here. */
   color-scheme: ${theme.mode};
 
-  ${effects.glow.enabled ? `
+  ${
+    effects.glow.enabled
+      ? `
   /* Glow Effect */
   --v-glow-size: ${effects.glow.size}px;
   --v-glow-opacity: ${effects.glow.opacity};
-  ` : ''}
+  `
+      : ''
+  }
 
-  ${effects.glass.enabled ? `
+  ${
+    effects.glass.enabled
+      ? `
   /* Glass Effect */
   --v-glass-blur: ${effects.glass.blur}px;
   --v-glass-opacity: ${effects.glass.opacity};
   --v-glass-saturation: ${effects.glass.saturation};
-  ` : ''}
+  `
+      : ''
+  }
 
-  ${effects.noise.enabled ? `
+  ${
+    effects.noise.enabled
+      ? `
   /* Noise Effect */
   --v-noise-intensity: ${effects.noise.intensity};
-  ` : ''}
+  `
+      : ''
+  }
 
-  ${effects.gradient.enabled ? `
+  ${
+    effects.gradient.enabled
+      ? `
   /* Gradient Effect */
   --v-gradient-angle: ${effects.gradient.angle}deg;
-  --v-gradient-image: ${generateGradientStops(effects.gradient.angle, effects.gradient.stops)};
-  ` : ''}
+  --v-gradient-image: ${getCanvasStyles(tokens).backgroundImage};
+  `
+      : ''
+  }
 }
 `;
 
   return {
     code,
     filename: 'vibe-variables.css',
-    language: 'css'
+    language: 'css',
   };
 }
 
 export function generateJSONTokens(tokens: VibeTokens): ExportResult {
   // Every token group must be emitted here: `importFromJSON` validates the full
   // VibeTokens shape, so omitting a group makes the exported file un-importable.
-  const payload: Record<string, unknown> = {
-    schemaVersion: tokens.schemaVersion,
-    generatedAt: new Date().toISOString(),
-    theme: tokens.theme,
-    effects: tokens.effects,
-    interaction: tokens.interaction,
-    button: tokens.button,
-    card: tokens.card,
-    input: tokens.input,
-    badge: tokens.badge,
-    avatar: tokens.avatar,
-    checkbox: tokens.checkbox
-  };
-
+  const payload = { ...tokens, generatedAt: new Date().toISOString() };
   const code = JSON.stringify(payload, null, 2);
 
   return {
     code,
     filename: 'vibe-tokens.json',
-    language: 'json'
+    language: 'json',
   };
 }
 
-export function generateAllExports(tokens: VibeTokens, componentType: ComponentType = 'button'): Record<ExportFormat, ExportResult> {
-  return {
-    react: generateReactComponent(tokens, componentType),
-    vue: generateVueComponent(tokens, componentType),
-    html: generateHTMLSnippets(tokens, componentType),
-    tailwind: generateTailwindConfig(tokens),
-    css: generateCSSVariables(tokens),
-    json: generateJSONTokens(tokens),
-    figma: generateFigmaTokens(tokens),
-    styleDictionary: generateStyleDictionary(tokens),
-    styledComponents: generateStyledComponents(tokens),
-    emotion: generateEmotion(tokens)
-  };
+export function generateAllExports(
+  tokens: VibeTokens,
+  componentType: ComponentType = 'button'
+): Record<ExportFormat, ExportResult> {
+  return Object.fromEntries(
+    formatKeys.map((key) => [key, generateExport(tokens, key, componentType)])
+  ) as Record<ExportFormat, ExportResult>;
+}
+
+export function generateKit(tokens: VibeTokens, component: ComponentType, wholeKit: boolean) {
+  const files = Object.values(generateAllExports(tokens, component));
+  if (wholeKit) {
+    for (const type of componentTypes) {
+      if (type === component) continue;
+      files.push(
+        generateReactComponent(tokens, type),
+        generateVueComponent(tokens, type),
+        generateHTMLSnippets(tokens, type)
+      );
+    }
+  }
+  return files;
 }

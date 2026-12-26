@@ -1,15 +1,17 @@
-import { useMemo } from 'react';
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import {
+  persist,
+  createJSONStorage,
+  type PersistStorage,
+  type StorageValue,
+} from 'zustand/middleware';
 import { VibeTokens, Preset, ComponentType } from '@/lib/types/tokens';
 import { hslaToHex } from '@/lib/generator/color';
 import {
   encodeToURL,
   importFromJSON,
-  validateTokens,
-  addRecentScheme,
   scheduleRecentScheme,
-  normalizeTokenColors
+  normalizeTokenColors,
 } from '@/lib/generator/normalize';
 import {
   HistoryState,
@@ -19,139 +21,10 @@ import {
   redo as historyRedo,
   getCurrentTokens,
   canUndo as historyCanUndo,
-  canRedo as historyCanRedo
+  canRedo as historyCanRedo,
 } from './history';
 
-const DEFAULT_TOKENS: VibeTokens = {
-  schemaVersion: '1.0.0',
-  theme: {
-    mode: 'light',
-    palette: {
-      accent: '#6366f1',
-      accent2: '#8b5cf6',
-      bg: '#f8fafc',
-      surface: '#ffffff',
-      text: '#1e293b',
-      mutedText: '#64748b',
-      border: '#e2e8f0'
-    },
-    typography: {
-      fontFamily: 'Inter, ui-sans-serif, system-ui',
-      fontSize: 14,
-      fontWeight: 500,
-      letterSpacing: 0
-    },
-    radius: {
-      baseRadius: 12
-    },
-    spacing: {
-      paddingX: 24,
-      paddingY: 12,
-      cardPadding: 24
-    }
-  },
-  effects: {
-    shadow: {
-      elevation: 8,
-      softness: 0.3,
-      spread: -2,
-      color: '#1e293b'
-    },
-    border: {
-      width: 1,
-      opacity: 1
-    },
-    glass: {
-      enabled: false,
-      blur: 16,
-      opacity: 0.6,
-      saturation: 1.5
-    },
-    gradient: {
-      enabled: true,
-      angle: 135,
-      stops: [
-        { color: '#f0f9ff', pos: 0 },
-        { color: '#e0f2fe', pos: 100 }
-      ]
-    },
-    noise: {
-      enabled: false,
-      intensity: 0.03
-    },
-    glow: {
-      enabled: true,
-      size: 40,
-      opacity: 0.3
-    }
-  },
-  interaction: {
-    transition: {
-      duration: 200,
-      easing: 'ease-out'
-    },
-    hover: {
-      lift: 2,
-      brighten: 0.05,
-      shadowBoost: 0.3
-    },
-    active: {
-      press: 1,
-      darken: 0.08
-    }
-  },
-  button: {
-    variant: 'solid',
-    height: 44,
-    radius: 8,
-    override: {
-      bg: undefined,
-      text: undefined,
-      border: undefined
-    }
-  },
-  card: {
-    radius: 16,
-    padding: 24,
-    surfaceAlpha: 1,
-    borderAlpha: 0.5
-  },
-  input: {
-    height: 40,
-    radius: 8,
-    borderWidth: 1,
-    focusRingWidth: 2,
-    focusRingOffset: 2,
-    placeholderOpacity: 0.5
-  },
-  badge: {
-    radius: 9999,
-    paddingX: 8,
-    paddingY: 2,
-    fontSize: 12,
-    fontWeight: 500,
-    variant: 'solid',
-    statusColors: {
-      success: '#22c55e',
-      error: '#ef4444',
-      warning: '#f59e0b'
-    }
-  },
-  avatar: {
-    size: 40,
-    radius: 9999,
-    borderWidth: 2,
-    fallbackBg: '#6366f1',
-    fallbackText: '#ffffff'
-  },
-  checkbox: {
-    size: 20,
-    radius: 4,
-    borderWidth: 2,
-    checkSize: 12,
-    indicatorStyle: 'check'
-  }
-};
+import { DEFAULT_TOKENS } from '@/lib/types/defaults';
 
 function migrateTokens(tokens: Partial<VibeTokens>): VibeTokens {
   const migrated = {
@@ -161,13 +34,19 @@ function migrateTokens(tokens: Partial<VibeTokens>): VibeTokens {
       ...(tokens.badge ?? DEFAULT_TOKENS.badge),
       // Built-in presets omit statusColors; backfill it so the nested token path
       // stays writable and preset switching never silently drops the colours.
-      statusColors: tokens.badge?.statusColors ?? DEFAULT_TOKENS.badge.statusColors
+      statusColors: tokens.badge?.statusColors ?? DEFAULT_TOKENS.badge.statusColors,
     },
     avatar: tokens.avatar ?? DEFAULT_TOKENS.avatar,
-    checkbox: tokens.checkbox ?? DEFAULT_TOKENS.checkbox
+    checkbox: tokens.checkbox ?? DEFAULT_TOKENS.checkbox,
   };
 
-  if (!migrated.theme || !migrated.effects || !migrated.interaction || !migrated.button || !migrated.card) {
+  if (
+    !migrated.theme ||
+    !migrated.effects ||
+    !migrated.interaction ||
+    !migrated.button ||
+    !migrated.card
+  ) {
     throw new Error('Missing required token sections');
   }
 
@@ -179,7 +58,7 @@ interface UIState {
   showBackground: boolean;
   showNoise: boolean;
   showGrid: boolean;
-  activeTab: 'inspector' | 'preview' | 'code';
+  activeTab: 'inspector' | 'preview' | 'presets' | 'code';
   initialized: boolean;
   version: number;
   history: HistoryState;
@@ -206,7 +85,7 @@ interface PersistedStoreState {
 }
 
 function createRNG(seed: number) {
-  return function() {
+  return function () {
     seed = (seed * 9301 + 49297) % 233280;
     return seed / 233280;
   };
@@ -224,11 +103,23 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-function normalizeTokensOrNull(tokens: unknown): VibeTokens | null {
+// The previous snapshot has already passed the full schema. Only numeric and
+// boolean leaves have local invariants. Imported, composite and text values
+// always go through the full migration, colour and schema checks.
+function normalizeTokensOrNull(
+  tokens: unknown,
+  edit?: { previous: unknown; value: unknown }
+): VibeTokens | null {
+  if (
+    edit &&
+    typeof edit.previous === typeof edit.value &&
+    (Number.isFinite(edit.value) || typeof edit.value === 'boolean')
+  ) {
+    return tokens as VibeTokens;
+  }
   try {
     const migrated = migrateTokens(tokens as Partial<VibeTokens>);
-    const normalized = normalizeTokenColors(migrated);
-    return validateTokens(normalized) ? normalized : null;
+    return normalizeTokenColors(migrated);
   } catch {
     return null;
   }
@@ -240,20 +131,26 @@ function normalizePreset(preset: Preset): Preset | null {
     return null;
   }
 
-  const normalizedPreset = cloneValue(preset);
-  normalizedPreset.tokens = normalizedTokens;
-  return normalizedPreset;
+  return { ...preset, tokens: normalizedTokens };
 }
 
 function normalizePersistedPreset(value: unknown): Preset | null {
   if (!isRecord(value)) return null;
   if (typeof value.id !== 'string') return null;
   if (typeof value.name !== 'string') return null;
-  if ('description' in value && value.description !== undefined && typeof value.description !== 'string') return null;
-  if ('thumbnail' in value && value.thumbnail !== undefined && typeof value.thumbnail !== 'string') return null;
+  if (
+    'description' in value &&
+    value.description !== undefined &&
+    typeof value.description !== 'string'
+  )
+    return null;
+  if ('thumbnail' in value && value.thumbnail !== undefined && typeof value.thumbnail !== 'string')
+    return null;
   if ('tags' in value && value.tags !== undefined && !isStringArray(value.tags)) return null;
-  if ('isBuiltIn' in value && value.isBuiltIn !== undefined && typeof value.isBuiltIn !== 'boolean') return null;
-  if ('createdAt' in value && value.createdAt !== undefined && typeof value.createdAt !== 'number') return null;
+  if ('isBuiltIn' in value && value.isBuiltIn !== undefined && typeof value.isBuiltIn !== 'boolean')
+    return null;
+  if ('createdAt' in value && value.createdAt !== undefined && typeof value.createdAt !== 'number')
+    return null;
 
   const normalizedTokens = normalizeTokensOrNull(value.tokens);
   if (!normalizedTokens) {
@@ -262,7 +159,8 @@ function normalizePersistedPreset(value: unknown): Preset | null {
 
   return {
     ...value,
-    tokens: normalizedTokens
+    isBuiltIn: false,
+    tokens: normalizedTokens,
   } as Preset;
 }
 
@@ -298,7 +196,7 @@ function sanitizePersistedState(persistedState: unknown, currentState: StoreStat
         console.warn('Discarded invalid saved presets from persisted store.');
       }
 
-      saved = validSaved.map((preset) => cloneValue(preset));
+      saved = validSaved;
     }
 
     if (persisted.presets.favorites !== undefined) {
@@ -314,9 +212,63 @@ function sanitizePersistedState(persistedState: unknown, currentState: StoreStat
     presets: {
       ...currentState.presets,
       saved,
-      favorites
-    }
+      favorites,
+    },
   };
+}
+
+type Snapshot = { tokens: VibeTokens; presets: Pick<PresetsState, 'saved' | 'favorites'> };
+
+// Buffer the object before createJSONStorage serializes it. UI-only changes
+// do not dirty the snapshot. Keep the original key and wire format.
+function bufferedStorage(): PersistStorage<Snapshot> | undefined {
+  const storage = createJSONStorage<Snapshot>(() => localStorage);
+  if (!storage) return;
+  let last: Snapshot | undefined;
+  let pending: StorageValue<Snapshot> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!pending) return;
+    try {
+      storage?.setItem('vibeui-store', pending);
+      pending = undefined;
+    } catch {
+      console.warn('Unable to save VibeUI changes to local storage.');
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flush();
+    });
+  }
+  return {
+    getItem: (name) => pending ?? storage.getItem(name),
+    removeItem(name) {
+      pending = last = undefined;
+      clearTimeout(timer);
+      timer = undefined;
+      return storage.removeItem(name);
+    },
+    setItem(_, value) {
+      const { tokens, presets } = value.state;
+      const libraryChanged = last
+        ? last.presets.saved !== presets.saved || last.presets.favorites !== presets.favorites
+        : presets.saved.length > 0 || presets.favorites.length > 0;
+      if (!libraryChanged && last?.tokens === tokens) return;
+      last = value.state;
+      pending = value;
+      if (libraryChanged) flush();
+      else timer ??= setTimeout(flush, 200);
+    },
+  };
+}
+
+function initialHistory(tokens: VibeTokens) {
+  return pushEntry(createHistory(), tokens, 'Initial styles', { immutable: true });
 }
 
 export const useVibeStore = create<StoreState>()(
@@ -331,366 +283,316 @@ export const useVibeStore = create<StoreState>()(
         activeTab: 'inspector',
         initialized: false,
         version: 0,
-        history: createHistory()
+        history: initialHistory(DEFAULT_TOKENS),
       },
       presets: {
         builtIn: [],
         saved: [],
-        favorites: []
-      }
+        favorites: [],
+      },
     }),
     {
       name: 'vibeui-store',
-      storage: createJSONStorage(() => localStorage),
+      storage: bufferedStorage(),
       partialize: (state) => ({
         tokens: state.tokens,
         presets: {
           saved: state.presets.saved,
-          favorites: state.presets.favorites
-        }
+          favorites: state.presets.favorites,
+        },
       }),
       merge: (persistedState, currentState) => sanitizePersistedState(persistedState, currentState),
       onRehydrateStorage: () => (state) => {
         if (state) {
+          state.ui.history = initialHistory(state.tokens);
           state.ui.initialized = true;
         }
-      }
+      },
     }
   )
 );
 
-export const createActions = (set: (partial: Partial<StoreState> | ((state: StoreState) => Partial<StoreState>)) => void, get: () => StoreState) => ({
-  setToken: <T>(path: string, value: T) => {
-    set((state) => {
-      const keys = path.split('.');
-      const newTokens = cloneValue(state.tokens);
-      let current: any = newTokens;
+export const createActions = (
+  set: (partial: Partial<StoreState> | ((state: StoreState) => Partial<StoreState>)) => void,
+  get: () => StoreState
+) => {
+  // Reuse the path segments throughout a drag.
+  let lastPath = '';
+  let keys: string[] = [];
+  let leaf = '';
+  function commit(tokens: VibeTokens, description: string, coalesceKey?: string) {
+    const { ui } = get();
+    const history = pushEntry(ui.history, tokens, description, { coalesceKey, immutable: true });
+    set({ tokens, ui: { ...ui, version: ui.version + 1, history } });
+    scheduleRecentScheme(tokens);
+  }
 
-      for (let i = 0; i < keys.length - 1; i++) {
-        const next = current?.[keys[i]];
-        if (typeof next !== 'object' || next === null) {
-          console.warn(`Discarding token update for unknown path ${path}.`);
-          return {};
-        }
-        current = next;
+  return {
+    setToken(path: string, value: unknown) {
+      const { tokens } = get();
+      if (path !== lastPath) {
+        lastPath = path;
+        keys = path.split('.');
+        leaf = keys.pop()!;
       }
-
-      const leaf = keys[keys.length - 1];
-      if (!(leaf in current)) {
-        // Optional tokens (e.g. theme.palette.accent2) may legitimately be
-        // absent; creating them is fine, but surface it so typos are visible.
-        console.warn(`Setting token key ${path} that was not present.`);
+      const next = { ...tokens };
+      let target: Record<string, unknown> = next;
+      let schema: unknown = DEFAULT_TOKENS;
+      for (const key of keys) {
+        if (!isRecord(schema) || !Object.hasOwn(schema, key)) return;
+        schema = schema[key];
+        const child = target[key];
+        if (!isRecord(child)) return;
+        target = target[key] = { ...child };
       }
-
-      current[leaf] = value;
-
-      if (path === 'theme.radius.baseRadius') {
-        newTokens.button.radius = Math.min(Math.max(Number(value) - 4, 0), 32);
-        newTokens.card.radius = Math.min(Math.max(Number(value) + 4, 0), 48);
+      if (!isRecord(schema) || !Object.hasOwn(schema, leaf)) return;
+      if (path === 'interaction.hover.lift' && typeof value === 'number') value = Math.abs(value);
+      const previous = target[leaf];
+      if (Object.is(previous, value) && path !== 'theme.radius.baseRadius') return;
+      target[leaf] = value;
+      if (path === 'theme.radius.baseRadius' && typeof value === 'number') {
+        next.button = { ...tokens.button, radius: Math.min(Math.max(value - 4, 0), 32) };
+        next.card = { ...tokens.card, radius: Math.min(Math.max(value + 4, 0), 48) };
       }
+      const normalized = normalizeTokensOrNull(next, { previous, value });
+      if (normalized) commit(normalized, `Changed ${path}`, path);
+    },
 
-      const normalizedTokens = normalizeTokensOrNull(newTokens);
-      if (!normalizedTokens) {
-        console.warn(`Discarding invalid token update for ${path}.`);
-        return {};
-      }
+    applyPreset(preset: Preset) {
+      const tokens = normalizeTokensOrNull(preset.tokens);
+      if (tokens) commit(tokens, `Applied preset: ${preset.name}`);
+    },
 
-      // Editing one control repeatedly (slider drag) coalesces into a single
-      // history entry, and the localStorage write is deferred, so a drag no
-      // longer costs a synchronous storage round-trip per frame.
-      scheduleRecentScheme(normalizedTokens);
+    randomize: (seed?: number) => {
+      const rng = seed !== undefined ? createRNG(seed) : Math.random;
+      const newTokens = cloneValue(DEFAULT_TOKENS);
 
-      const newHistory = pushEntry(state.ui.history, normalizedTokens, `Changed ${path}`, {
-        coalesceKey: path
-      });
-
-      return {
-        tokens: normalizedTokens,
-        ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
+      const randomColor = () => {
+        const hue = Math.floor(rng() * 360);
+        const sat = 50 + Math.floor(rng() * 30);
+        const light = 45 + Math.floor(rng() * 20);
+        return hslaToHex(hue, sat, light);
       };
-    });
-  },
 
-  applyPreset: (preset: Preset) => {
-    const normalizedPreset = normalizePreset(preset);
-    if (!normalizedPreset) {
-      console.warn('Discarding invalid preset application.');
-      return;
-    }
+      newTokens.theme.palette.accent = randomColor();
+      newTokens.effects.shadow.elevation = Math.floor(rng() * 20);
+      newTokens.effects.glass.enabled = rng() > 0.5;
+      newTokens.effects.glow.enabled = rng() > 0.5;
+      newTokens.button.radius = 4 + Math.floor(rng() * 12);
+      newTokens.card.radius = 8 + Math.floor(rng() * 16);
 
-    const state = get();
-    const newHistory = pushEntry(state.ui.history, normalizedPreset.tokens, `Applied preset: ${preset.name}`);
+      const tokens = normalizeTokensOrNull(newTokens);
+      if (tokens) commit(tokens, 'Randomized styles');
+    },
 
-    set({
-      tokens: normalizedPreset.tokens,
-      ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-    });
-    addRecentScheme(normalizedPreset.tokens);
-  },
+    exportJSON: () => JSON.stringify(get().tokens, null, 2),
 
-  randomize: (seed?: number) => {
-    const rng = seed !== undefined ? createRNG(seed) : Math.random;
-    const newTokens = cloneValue(DEFAULT_TOKENS);
+    importJSON(json: string) {
+      const tokens = normalizeTokensOrNull(importFromJSON(json));
+      if (tokens) commit(tokens, 'Imported JSON');
+      return !!tokens;
+    },
 
-    const randomColor = () => {
-      const hue = Math.floor(rng() * 360);
-      const sat = 50 + Math.floor(rng() * 30);
-      const light = 45 + Math.floor(rng() * 20);
-      return hslaToHex(hue, sat, light);
-    };
+    getShareURL: () => {
+      const tokens = get().tokens;
+      const encoded = encodeToURL(tokens);
+      return `${typeof window !== 'undefined' ? window.location.origin : ''}/?s=${encoded}`;
+    },
 
-    newTokens.theme.palette.accent = randomColor();
-    newTokens.effects.shadow.elevation = Math.floor(rng() * 20);
-    newTokens.effects.glass.enabled = rng() > 0.5;
-    newTokens.effects.glow.enabled = rng() > 0.5;
-    newTokens.button.radius = 4 + Math.floor(rng() * 12);
-    newTokens.card.radius = 8 + Math.floor(rng() * 16);
+    loadFromURL(tokens: VibeTokens) {
+      const normalized = normalizeTokensOrNull(tokens);
+      if (normalized) commit(normalized, 'Loaded from URL');
+    },
 
-    const normalizedTokens = normalizeTokenColors(newTokens);
-    const state = get();
-    const newHistory = pushEntry(state.ui.history, normalizedTokens, 'Randomized styles');
+    reset: () => commit(cloneValue(DEFAULT_TOKENS), 'Reset to defaults'),
 
-    set({
-      tokens: normalizedTokens,
-      ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-    });
-    addRecentScheme(normalizedTokens);
-  },
+    setBuiltIn: (presets: Preset[]) => {
+      const normalizedPresets = presets
+        .map((preset) => normalizePreset(preset))
+        .filter((preset): preset is Preset => preset !== null);
 
-  exportJSON: () => {
-    return JSON.stringify(get().tokens, null, 2);
-  },
-
-  importJSON: (json: string) => {
-    const tokens = importFromJSON(json);
-    if (!tokens) {
-      return false;
-    }
-
-    const state = get();
-    const newHistory = pushEntry(state.ui.history, tokens, 'Imported JSON');
-
-    set({
-      tokens,
-      ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-    });
-    addRecentScheme(tokens);
-    return true;
-  },
-
-  getShareURL: () => {
-    const tokens = get().tokens;
-    const encoded = encodeToURL(tokens);
-    return `${typeof window !== 'undefined' ? window.location.origin : ''}/?s=${encoded}`;
-  },
-
-  loadFromURL: (tokens: VibeTokens) => {
-    const normalizedTokens = normalizeTokensOrNull(tokens);
-    if (!normalizedTokens) {
-      console.warn('Discarding invalid URL token payload.');
-      return;
-    }
-
-    const state = get();
-    const newHistory = pushEntry(state.ui.history, normalizedTokens, 'Loaded from URL');
-
-    set({
-      tokens: normalizedTokens,
-      ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-    });
-  },
-
-  reset: () => {
-    const state = get();
-    const defaultTokens = cloneValue(DEFAULT_TOKENS);
-    const newHistory = pushEntry(state.ui.history, defaultTokens, 'Reset to defaults');
-
-    set({
-      tokens: defaultTokens,
-      ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-    });
-  },
-
-  setBuiltIn: (presets: Preset[]) => {
-    const normalizedPresets = presets
-      .map((preset) => normalizePreset(preset))
-      .filter((preset): preset is Preset => preset !== null);
-
-    if (normalizedPresets.length !== presets.length) {
-      console.warn('Discarded invalid built-in presets during load.');
-    }
-
-    set((state) => ({
-      presets: { ...state.presets, builtIn: normalizedPresets }
-    }));
-  },
-
-  addSavedPreset: (preset: Preset) => {
-    const normalizedPreset = normalizePreset(preset);
-    if (!normalizedPreset) {
-      console.warn('Discarding invalid saved preset.');
-      return;
-    }
-
-    set((state) => ({
-      presets: { ...state.presets, saved: [normalizedPreset, ...state.presets.saved] }
-    }));
-  },
-
-  removeSavedPreset: (id: string) => {
-    set((state) => ({
-      presets: { ...state.presets, saved: state.presets.saved.filter((preset) => preset.id !== id) }
-    }));
-  },
-
-  toggleFavorite: (id: string) => {
-    set((state) => ({
-      presets: {
-        ...state.presets,
-        favorites: state.presets.favorites.includes(id)
-          ? state.presets.favorites.filter((favoriteId) => favoriteId !== id)
-          : [...state.presets.favorites, id]
-      }
-    }));
-  },
-
-  isFavorite: (id: string) => {
-    return get().presets.favorites.includes(id);
-  },
-
-  exportPresets: () => {
-    const state = get();
-    const exportData = {
-      version: '1.0.0',
-      exportedAt: new Date().toISOString(),
-      presets: state.presets.saved
-    };
-    return JSON.stringify(exportData, null, 2);
-  },
-
-  exportAllPresets: () => {
-    const state = get();
-    const exportData = {
-      version: '1.0.0',
-      exportedAt: new Date().toISOString(),
-      presets: [...state.presets.builtIn, ...state.presets.saved]
-    };
-    return JSON.stringify(exportData, null, 2);
-  },
-
-  importPresets: (json: string) => {
-    try {
-      const data = JSON.parse(json);
-
-      if (!data.version || !Array.isArray(data.presets)) {
-        console.warn('Invalid preset import format');
-        return false;
-      }
-
-      const validPresets = data.presets
-        .map((preset: Preset) => normalizePersistedPreset(preset))
-        .filter((preset: Preset | null): preset is Preset => preset !== null);
-
-      if (validPresets.length === 0) {
-        console.warn('No valid presets found in import');
-        return false;
-      }
-
-      const existingIds = new Set(get().presets.saved.map((p: Preset) => p.id));
-      const newPresets = validPresets.filter((p: Preset) => !existingIds.has(p.id));
-
-      if (newPresets.length === 0) {
-        console.warn('All imported presets already exist');
-        return false;
+      if (normalizedPresets.length !== presets.length) {
+        console.warn('Discarded invalid built-in presets during load.');
       }
 
       set((state) => ({
+        presets: { ...state.presets, builtIn: normalizedPresets },
+      }));
+    },
+
+    addSavedPreset: (preset: Preset) => {
+      const normalizedPreset = normalizePreset(preset);
+      if (!normalizedPreset) {
+        console.warn('Discarding invalid saved preset.');
+        return;
+      }
+
+      set((state) => ({
+        presets: { ...state.presets, saved: [normalizedPreset, ...state.presets.saved] },
+      }));
+    },
+
+    removeSavedPreset: (id: string) => {
+      set((state) => ({
         presets: {
           ...state.presets,
-          saved: [...newPresets, ...state.presets.saved]
-        }
+          saved: state.presets.saved.filter((preset) => preset.id !== id),
+        },
       }));
+    },
 
-      return true;
-    } catch (error) {
-      console.error('Failed to import presets:', error);
-      return false;
-    }
-  },
+    toggleFavorite: (id: string) => {
+      set((state) => ({
+        presets: {
+          ...state.presets,
+          favorites: state.presets.favorites.includes(id)
+            ? state.presets.favorites.filter((favoriteId) => favoriteId !== id)
+            : [...state.presets.favorites, id],
+        },
+      }));
+    },
 
-  setSelectedComponent: (component: ComponentType) => {
-    set((state) => ({
-      ui: { ...state.ui, selectedComponent: component }
-    }));
-  },
+    isFavorite: (id: string) => {
+      return get().presets.favorites.includes(id);
+    },
 
-  setActiveTab: (tab: 'inspector' | 'preview' | 'code') => {
-    set((state) => ({
-      ui: { ...state.ui, activeTab: tab }
-    }));
-  },
+    exportPresets: () => {
+      const state = get();
+      const exportData = {
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        presets: state.presets.saved,
+      };
+      return JSON.stringify(exportData, null, 2);
+    },
 
-  toggleBackground: () => {
-    set((state) => ({
-      ui: { ...state.ui, showBackground: !state.ui.showBackground }
-    }));
-  },
+    exportAllPresets: () => {
+      const state = get();
+      const exportData = {
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        presets: [...state.presets.builtIn, ...state.presets.saved],
+      };
+      return JSON.stringify(exportData, null, 2);
+    },
 
-  toggleNoise: () => {
-    set((state) => ({
-      ui: { ...state.ui, showNoise: !state.ui.showNoise }
-    }));
-  },
+    importPresets: (json: string) => {
+      try {
+        const data = JSON.parse(json);
 
-  toggleGrid: () => {
-    set((state) => ({
-      ui: { ...state.ui, showGrid: !state.ui.showGrid }
-    }));
-  },
+        if (!data.version || !Array.isArray(data.presets)) {
+          console.warn('Invalid preset import format');
+          return false;
+        }
 
-  undo: () => {
-    const state = get();
-    const newHistory = historyUndo(state.ui.history);
-    const tokens = getCurrentTokens(newHistory);
+        const validPresets = data.presets
+          .map((preset: Preset) => normalizePersistedPreset(preset))
+          .filter((preset: Preset | null): preset is Preset => preset !== null);
 
-    if (tokens) {
-      set({
-        tokens,
-        ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-      });
-    }
-  },
+        if (validPresets.length === 0) {
+          console.warn('No valid presets found in import');
+          return false;
+        }
 
-  redo: () => {
-    const state = get();
-    const newHistory = historyRedo(state.ui.history);
-    const tokens = getCurrentTokens(newHistory);
+        const { saved, builtIn } = get().presets;
+        const existingIds = new Set([...saved, ...builtIn].map((p) => p.id));
+        const newPresets = validPresets.filter((p: Preset) => {
+          if (existingIds.has(p.id)) return false;
+          existingIds.add(p.id);
+          return true;
+        });
 
-    if (tokens) {
-      set({
-        tokens,
-        ui: { ...state.ui, version: state.ui.version + 1, history: newHistory }
-      });
-    }
-  },
+        if (newPresets.length === 0) {
+          console.warn('All imported presets already exist');
+          return false;
+        }
 
-  canUndo: () => {
-    return historyCanUndo(get().ui.history);
-  },
+        set((state) => ({
+          presets: {
+            ...state.presets,
+            saved: [...newPresets, ...state.presets.saved],
+          },
+        }));
 
-  canRedo: () => {
-    return historyCanRedo(get().ui.history);
-  }
-});
+        return true;
+      } catch (error) {
+        console.error('Failed to import presets:', error);
+        return false;
+      }
+    },
+
+    setSelectedComponent: (component: ComponentType) => {
+      set((state) => ({
+        ui: { ...state.ui, selectedComponent: component },
+      }));
+    },
+
+    setActiveTab: (tab: UIState['activeTab']) => {
+      set((state) => ({
+        ui: { ...state.ui, activeTab: tab },
+      }));
+    },
+
+    toggleBackground: () => {
+      set((state) => ({
+        ui: { ...state.ui, showBackground: !state.ui.showBackground },
+      }));
+    },
+
+    toggleNoise: () => {
+      set((state) => ({
+        ui: { ...state.ui, showNoise: !state.ui.showNoise },
+      }));
+    },
+
+    toggleGrid: () => {
+      set((state) => ({
+        ui: { ...state.ui, showGrid: !state.ui.showGrid },
+      }));
+    },
+
+    undo: () => {
+      const state = get();
+      const newHistory = historyUndo(state.ui.history);
+      const tokens = getCurrentTokens(newHistory);
+
+      if (tokens && newHistory !== state.ui.history) {
+        scheduleRecentScheme(tokens);
+        set({
+          tokens,
+          ui: { ...state.ui, version: state.ui.version + 1, history: newHistory },
+        });
+      }
+    },
+
+    redo: () => {
+      const state = get();
+      const newHistory = historyRedo(state.ui.history);
+      const tokens = getCurrentTokens(newHistory);
+
+      if (tokens && newHistory !== state.ui.history) {
+        scheduleRecentScheme(tokens);
+        set({
+          tokens,
+          ui: { ...state.ui, version: state.ui.version + 1, history: newHistory },
+        });
+      }
+    },
+
+    canUndo: () => {
+      return historyCanUndo(get().ui.history);
+    },
+
+    canRedo: () => {
+      return historyCanRedo(get().ui.history);
+    },
+  };
+};
+
+const actions = createActions(useVibeStore.setState, useVibeStore.getState);
 
 export function useActions() {
-  return useMemo(() =>
-    createActions(
-      (fn) => useVibeStore.setState(fn),
-      () => useVibeStore.getState()
-    ),
-  []);
+  return actions;
 }
 
 export { DEFAULT_TOKENS };
-

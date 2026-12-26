@@ -1,0 +1,132 @@
+import type { VibeTokens } from '@/lib/types/tokens';
+
+export const DEFAULT_TOKENS: VibeTokens = {
+  schemaVersion: '1.0.0',
+  theme: {
+    mode: 'light',
+    palette: {
+      accent: '#6366f1',
+      accent2: '#8b5cf6',
+      bg: '#f8fafc',
+      surface: '#ffffff',
+      text: '#1e293b',
+      mutedText: '#64748b',
+      border: '#e2e8f0',
+    },
+    typography: {
+      fontFamily: 'Inter, ui-sans-serif, system-ui',
+      fontSize: 14,
+      fontWeight: 500,
+      letterSpacing: 0,
+    },
+    radius: {
+      baseRadius: 12,
+    },
+    spacing: {
+      paddingX: 24,
+      paddingY: 12,
+      cardPadding: 24,
+    },
+  },
+  effects: {
+    shadow: {
+      elevation: 8,
+      softness: 0.3,
+      spread: -2,
+      color: '#1e293b',
+    },
+    border: {
+      width: 1,
+      opacity: 1,
+    },
+    glass: {
+      enabled: false,
+      blur: 16,
+      opacity: 0.6,
+      saturation: 1.5,
+    },
+    gradient: {
+      enabled: true,
+      angle: 135,
+      stops: [
+        { color: '#f0f9ff', pos: 0 },
+        { color: '#e0f2fe', pos: 100 },
+      ],
+    },
+    noise: {
+      enabled: false,
+      intensity: 0.03,
+    },
+    glow: {
+      enabled: true,
+      size: 40,
+      opacity: 0.3,
+    },
+  },
+  interaction: {
+    transition: {
+      duration: 200,
+      easing: 'ease-out',
+    },
+    hover: {
+      lift: 2,
+      brighten: 0.05,
+      shadowBoost: 0.3,
+    },
+    active: {
+      press: 1,
+      darken: 0.08,
+    },
+  },
+  button: {
+    variant: 'solid',
+    height: 44,
+    radius: 8,
+    override: {
+      bg: undefined,
+      text: undefined,
+      border: undefined,
+    },
+  },
+  card: {
+    radius: 16,
+    padding: 24,
+    surfaceAlpha: 1,
+    borderAlpha: 0.5,
+  },
+  input: {
+    height: 40,
+    radius: 8,
+    borderWidth: 1,
+    focusRingWidth: 2,
+    focusRingOffset: 2,
+    placeholderOpacity: 0.5,
+  },
+  badge: {
+    radius: 9999,
+    paddingX: 8,
+    paddingY: 2,
+    fontSize: 12,
+    fontWeight: 500,
+    variant: 'solid',
+    statusColors: {
+      success: '#22c55e',
+      error: '#ef4444',
+      warning: '#f59e0b',
+    },
+  },
+  avatar: {
+    size: 40,
+    radius: 9999,
+    borderWidth: 2,
+    fallbackBg: '#6366f1',
+    fallbackText: '#ffffff',
+  },
+  checkbox: {
+    size: 20,
+    radius: 4,
+    borderWidth: 2,
+    checkSize: 12,
+    indicatorStyle: 'check',
+  },
+};

@@ -144,3 +144,10 @@
 .animate-accordion-up {
   animation: accordion-up 200ms ease-out;
 }
+
+@media (max-width: 639px) {
+  ol:has([toast-close]) {
+    top: auto;
+    bottom: 0;
+  }
+}

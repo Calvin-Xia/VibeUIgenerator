@@ -19,6 +19,8 @@ export const HISTORY_COALESCE_WINDOW_MS = 600;
 
 export interface PushEntryOptions {
   coalesceKey?: string;
+  /** The store owns these immutable snapshots. External callers still get a deep copy. */
+  immutable?: boolean;
   /** Injectable clock, used by tests. */
   now?: number;
 }
@@ -27,7 +29,7 @@ export function createHistory(maxSize: number = 50): HistoryState {
   return {
     entries: [],
     currentIndex: -1,
-    maxSize
+    maxSize,
   };
 }
 
@@ -37,56 +39,32 @@ export function pushEntry(
   description: string,
   options: PushEntryOptions = {}
 ): HistoryState {
-  const truncatedEntries = state.entries.slice(0, state.currentIndex + 1);
   const now = options.now ?? Date.now();
-  const lastEntry = truncatedEntries[truncatedEntries.length - 1];
-
-  const shouldCoalesce =
+  const last = state.entries[state.currentIndex];
+  const merge =
     options.coalesceKey !== undefined &&
-    lastEntry !== undefined &&
-    lastEntry.coalesceKey === options.coalesceKey &&
-    now - lastEntry.timestamp <= HISTORY_COALESCE_WINDOW_MS;
-
-  if (shouldCoalesce) {
-    const mergedEntries = truncatedEntries.slice(0, -1).concat({
-      tokens: structuredClone(tokens),
-      timestamp: now,
-      description,
-      coalesceKey: options.coalesceKey
-    });
-
-    return {
-      ...state,
-      entries: mergedEntries,
-      currentIndex: mergedEntries.length - 1
-    };
-  }
-
-  const newEntry: HistoryEntry = {
-    tokens: structuredClone(tokens),
+    state.currentIndex === state.entries.length - 1 &&
+    last?.coalesceKey === options.coalesceKey &&
+    now - last.timestamp <= HISTORY_COALESCE_WINDOW_MS;
+  const end = state.currentIndex + (merge ? 0 : 1);
+  const entries = state.entries.slice(Math.max(0, end + 1 - state.maxSize), end);
+  entries.push({
+    tokens: options.immutable ? tokens : structuredClone(tokens),
     timestamp: now,
     description,
-    coalesceKey: options.coalesceKey
-  };
-
-  const entries = [...truncatedEntries, newEntry];
-  const trimmedEntries = entries.length > state.maxSize ? entries.slice(-state.maxSize) : entries;
-
-  return {
-    ...state,
-    entries: trimmedEntries,
-    currentIndex: trimmedEntries.length - 1
-  };
+    coalesceKey: options.coalesceKey,
+  });
+  return { ...state, entries, currentIndex: entries.length - 1 };
 }
 
 export function undo(state: HistoryState): HistoryState {
   if (state.currentIndex <= 0) {
     return state;
   }
-  
+
   return {
     ...state,
-    currentIndex: state.currentIndex - 1
+    currentIndex: state.currentIndex - 1,
   };
 }
 
@@ -94,10 +72,10 @@ export function redo(state: HistoryState): HistoryState {
   if (state.currentIndex >= state.entries.length - 1) {
     return state;
   }
-  
+
   return {
     ...state,
-    currentIndex: state.currentIndex + 1
+    currentIndex: state.currentIndex + 1,
   };
 }
 
@@ -105,7 +83,7 @@ export function getCurrentTokens(state: HistoryState): VibeTokens | null {
   if (state.currentIndex < 0 || state.currentIndex >= state.entries.length) {
     return null;
   }
-  
+
   return state.entries[state.currentIndex].tokens;
 }
 

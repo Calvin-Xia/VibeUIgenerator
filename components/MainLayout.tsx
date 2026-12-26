@@ -1,98 +1,68 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { useVibeStore, useActions } from '@/lib/store/vibeStore';
-import { InspectorPanel } from '@/components/inspector/InspectorPanel';
-import { PreviewCanvas } from '@/components/preview/PreviewCanvas';
-import { OutputPanel } from '@/components/output/OutputPanel';
-import { PresetPanel } from '@/components/presets/PresetPanel';
-import { useHydrated } from '@/lib/utils';
-import { Settings2, Eye, Code2 } from 'lucide-react';
+import { InspectorPanel } from '@/components/inspector';
+import { PreviewCanvas } from '@/components/preview';
+import { PresetPanel } from '@/components/presets';
+import { Settings2, Eye, Code2, Palette } from 'lucide-react';
+
+const OutputPanel = lazy(() =>
+  import('@/components/output').then((m) => ({ default: m.OutputPanel }))
+);
+const tabs = [
+  ['inspector', Settings2],
+  ['preview', Eye],
+  ['presets', Palette],
+  ['code', Code2],
+] as const;
+
+function subscribe(notify: () => void) {
+  const query = matchMedia('(min-width: 1024px)');
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+}
 
 export function MainLayout() {
-  const ui = useVibeStore(state => state.ui);
-  const initialized = useVibeStore(state => state.ui.initialized);
-  const hydrated = useHydrated();
+  const desktop = useSyncExternalStore(
+    subscribe,
+    () => matchMedia('(min-width: 1024px)').matches,
+    () => false
+  );
+  const tab = useVibeStore((state) => state.ui.activeTab);
   const actions = useActions();
 
-  const tabs = [
-    { id: 'inspector', label: 'Inspector', icon: Settings2 },
-    { id: 'preview', label: 'Preview', icon: Eye },
-    { id: 'code', label: 'Code', icon: Code2 }
-  ] as const;
-
-  if (!hydrated || !initialized) return null;
-
   return (
-    <div className="flex flex-1 overflow-hidden">
-      <motion.aside
-        initial={{ x: -320 }}
-        animate={{ x: 0 }}
-        className="hidden lg:flex w-80 flex-col border-r bg-card overflow-y-auto vibe-scroll"
-      >
-        <InspectorPanel />
-      </motion.aside>
-
-      <main className="flex flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b bg-background/50 px-4 py-2 lg:hidden">
-          {tabs.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => actions.setActiveTab(tab.id)}
-              className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                ui.activeTab === tab.id
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <tab.icon className="h-4 w-4" />
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-1 overflow-hidden">
-          <AnimatePresence mode="wait">
-            {ui.activeTab === 'inspector' && (
-              <motion.div
-                key="inspector"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="w-full flex-shrink-0 overflow-hidden lg:hidden"
-              >
-                <InspectorPanel />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <div className={`flex-1 overflow-hidden ${ui.activeTab !== 'preview' ? 'hidden lg:flex' : 'flex'}`}>
-            <PreviewCanvas />
-          </div>
-
-          <AnimatePresence mode="wait">
-            {ui.activeTab === 'code' && (
-              <motion.div
-                key="code"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 20 }}
-                className="flex-1 overflow-hidden lg:w-96 lg:border-l"
-              >
-                <OutputPanel />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </main>
-
-      <motion.aside
-        initial={{ x: 320 }}
-        animate={{ x: 0 }}
-        className="hidden lg:flex w-80 flex-col border-l bg-card overflow-y-auto vibe-scroll"
-      >
-        <PresetPanel />
-      </motion.aside>
-    </div>
+    <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <nav className="flex justify-evenly border-b py-1 lg:hidden">
+        {tabs.map(([name, Icon]) => (
+          <button
+            key={name}
+            onClick={() => actions.setActiveTab(name)}
+            aria-pressed={name === tab}
+            className="flex flex-col items-center gap-1 rounded-md px-3 py-1.5 text-xs capitalize aria-pressed:bg-secondary"
+          >
+            <Icon size={16} />
+            {name}
+          </button>
+        ))}
+      </nav>
+      {(desktop || tab === 'inspector') && (
+        <aside className="flex min-h-0 flex-1 flex-col border-r bg-card lg:w-80 lg:flex-none">
+          <InspectorPanel />
+        </aside>
+      )}
+      {(desktop || tab === 'preview') && <PreviewCanvas />}
+      {(desktop || tab === 'presets') && (
+        <aside className="min-h-0 flex-1 border-l bg-card lg:w-80 lg:flex-none">
+          <PresetPanel />
+        </aside>
+      )}
+      {!desktop && tab === 'code' && (
+        <Suspense fallback="Loading code…">
+          <OutputPanel />
+        </Suspense>
+      )}
+    </main>
   );
 }

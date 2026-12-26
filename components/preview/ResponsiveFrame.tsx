@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { Smartphone, Tablet, Monitor, Monitor as MonitorWide, RotateCcw } from 'lucide-react';
 import { useResponsive, ViewportSize, VIEWPORT_CONFIGS } from '@/lib/hooks/useResponsive';
 import { cn } from '@/lib/utils';
@@ -10,35 +9,26 @@ interface ResponsiveFrameProps {
 }
 
 export function ResponsiveFrame({ children }: ResponsiveFrameProps) {
-  const {
-    viewport,
-    setViewport,
-    toggleOrientation,
-    width,
-    height,
-    config
-  } = useResponsive();
+  const { viewport, setViewport, toggleOrientation, width, height, config } = useResponsive();
 
   const viewportIcons: Record<ViewportSize, React.ReactNode> = {
     mobile: <Smartphone className="h-4 w-4" />,
     tablet: <Tablet className="h-4 w-4" />,
     desktop: <Monitor className="h-4 w-4" />,
-    wide: <MonitorWide className="h-4 w-4" />
+    wide: <MonitorWide className="h-4 w-4" />,
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-2 border-b">
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex items-center justify-between border-b px-4 py-2">
         <div className="flex items-center gap-1">
-          {(Object.keys(VIEWPORT_CONFIGS) as ViewportSize[]).map(size => (
+          {(Object.keys(VIEWPORT_CONFIGS) as ViewportSize[]).map((size) => (
             <button
               key={size}
               onClick={() => setViewport(size)}
               className={cn(
-                "p-2 rounded-md transition-colors",
-                viewport === size
-                  ? "bg-primary text-primary-foreground"
-                  : "hover:bg-secondary"
+                'rounded-md p-2 transition-colors',
+                viewport === size ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary'
               )}
               title={VIEWPORT_CONFIGS[size].label}
             >
@@ -53,7 +43,7 @@ export function ResponsiveFrame({ children }: ResponsiveFrameProps) {
           </span>
           <button
             onClick={toggleOrientation}
-            className="p-2 rounded-md hover:bg-secondary"
+            className="rounded-md p-2 hover:bg-secondary"
             title="Toggle orientation"
           >
             <RotateCcw className="h-4 w-4" />
@@ -61,28 +51,27 @@ export function ResponsiveFrame({ children }: ResponsiveFrameProps) {
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-8 overflow-auto">
-        <motion.div
-          className="relative border rounded-lg overflow-hidden shadow-lg"
-          animate={{
+      <div className="flex flex-1 overflow-auto p-2">
+        <div
+          className="relative m-auto shrink-0 overflow-hidden rounded-lg border shadow-lg transition-all"
+          style={{
             width,
-            height: Math.min(height, 600)
+            height: Math.min(height, 600),
           }}
-          transition={{ type: 'spring', damping: 20 }}
         >
           {viewport === 'mobile' && (
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-1 bg-foreground/20 rounded-b-full" />
+            <div className="absolute left-1/2 top-0 h-1 w-16 -translate-x-1/2 rounded-b-full bg-foreground/20" />
           )}
 
           <div
-            className="w-full h-full overflow-auto"
+            className="h-full w-full overflow-auto"
             style={{
-              fontSize: config.deviceScale > 1 ? '16px' : '14px'
+              fontSize: config.deviceScale > 1 ? '16px' : '14px',
             }}
           >
             {children}
           </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { generatePalette } from './palette';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -5,7 +6,7 @@ import {
   hexToRgb,
   normalizeToSixDigitHex,
   readableTextOn,
-  withOpacity
+  withOpacity,
 } from '@/lib/generator/color';
 
 describe('color normalization', () => {
@@ -72,5 +73,12 @@ describe('readableTextOn', () => {
 
     expect(chosen).toBe('#0f172a');
     expect(getContrastRatio(chosen, '#fde047')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('colour harmonies', () => {
+  it('retains the input lightness when rotating hue', () => {
+    expect(generatePalette('#ff0000', 'triadic')).toEqual(['#ff0000', '#00ff00', '#0000ff']);
+    expect(generatePalette('#808080', 'complementary')).toEqual(['#808080', '#808080']);
   });
 });

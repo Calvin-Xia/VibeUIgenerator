@@ -14,6 +14,7 @@ export function ToggleRow({ label, checked, onChange }: ToggleRowProps) {
     <div className="flex items-center justify-between">
       <label className="text-sm font-medium">{label}</label>
       <SwitchPrimitive.Root
+        aria-label={label}
         checked={checked}
         onCheckedChange={onChange}
         className={cn(

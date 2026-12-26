@@ -1,106 +1,52 @@
 'use client';
 
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { useVibeStore } from '@/lib/store/vibeStore';
-import { withOpacity } from '@/lib/generator/color';
-import { resolveInteractionMotion } from '@/lib/generator/interaction';
-import { cn } from '@/lib/utils';
+import { useFrameValue } from '@/lib/hooks/useFrameValue';
+import {
+  getButtonStyles,
+  getHoverShadow,
+  resolveInteractionMotion,
+  withOpacity,
+} from '@/lib/generator';
 
-interface ButtonPreviewProps {
-  styles: React.CSSProperties;
-}
-
-export function ButtonPreview({ styles }: ButtonPreviewProps) {
-  const version = useVibeStore((state) => state.ui.version);
-  const tokens = useVibeStore((state) => state.tokens);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isActive, setIsActive] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
-
-  const variant = tokens.button.variant;
-  const effects = tokens.effects;
-  const interactionMotion = resolveInteractionMotion(tokens.interaction);
-  const transition = {
-    duration: tokens.interaction.transition.duration / 1000
-  };
-
-  const getHoverStyles = () => {
-    switch (variant) {
-      case 'solid':
-        return {
-          filter: 'brightness(1.1)'
-        };
-      case 'outline':
-        return {
-          backgroundColor: withOpacity(tokens.theme.palette.accent, 0x15 / 255)
-        };
-      case 'ghost':
-        return {
-          backgroundColor: withOpacity(tokens.theme.palette.accent, 0x10 / 255)
-        };
-      default:
-        return {};
-    }
-  };
-
-  const getActiveStyles = () => {
-    switch (variant) {
-      case 'solid':
-        return {
-          filter: 'brightness(0.95)'
-        };
-      case 'outline':
-      case 'ghost':
-        return {
-          backgroundColor: withOpacity(tokens.theme.palette.accent, 0x25 / 255)
-        };
-      default:
-        return {};
-    }
-  };
+export function ButtonPreview() {
+  const tokens = useFrameValue((state) => state.tokens);
+  const styles = getButtonStyles(tokens);
+  const [hover, setHover] = useState(false);
+  const [active, setActive] = useState(false);
+  const { interaction, button, theme } = tokens;
+  const motion = resolveInteractionMotion(interaction);
+  const brightness = active ? 1 - interaction.active.darken : 1 + interaction.hover.brighten;
+  const highlight =
+    button.variant === 'solid'
+      ? { filter: `brightness(${brightness})` }
+      : { backgroundColor: withOpacity(theme.palette.accent, active ? 0.15 : 0.08) };
 
   return (
-    <div className="flex flex-col items-center gap-4" key={version}>
-      <div className="flex items-center gap-4">
-        <motion.button
+    <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-wrap items-center justify-center gap-4">
+        <button
           style={{
             ...styles,
-            ...(isHovered ? getHoverStyles() : {}),
-            ...(isActive ? getActiveStyles() : {})
+            ...(hover || active ? highlight : {}),
+            boxShadow: hover ? getHoverShadow(tokens) : styles.boxShadow,
+            transform: `translateY(${active ? motion.activeTranslateY : hover ? motion.hoverTranslateY : 0}px)`,
           }}
-          className={cn(
-            'inline-flex items-center justify-center gap-2',
-            variant === 'solid' && effects.glow.enabled && 'has-glow',
-            isFocused && 'ring-2 ring-offset-2'
-          )}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => {
-            setIsHovered(false);
-            setIsActive(false);
+          className="focus-visible:ring-2 focus-visible:ring-offset-2"
+          onPointerEnter={() => setHover(true)}
+          onPointerLeave={() => {
+            setHover(false);
+            setActive(false);
           }}
-          onMouseDown={() => setIsActive(true)}
-          onMouseUp={() => setIsActive(false)}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => {
-            setIsFocused(false);
-            setIsActive(false);
-          }}
-          animate={{
-            y: isActive ? interactionMotion.activeTranslateY : isHovered ? interactionMotion.hoverTranslateY : 0
-          }}
-          transition={transition}
+          onPointerDown={() => setActive(true)}
+          onPointerUp={() => setActive(false)}
+          onBlur={() => setActive(false)}
         >
-          {isActive ? 'Pressed!' : isHovered ? 'Hovered!' : 'Click Me'}
-        </motion.button>
-
-        <motion.button
-          style={{ ...styles, opacity: 0.6 }}
-          className="inline-flex items-center justify-center gap-2 cursor-not-allowed"
-          disabled
-        >
+          {active ? 'Pressed!' : hover ? 'Hovered!' : 'Click Me'}
+        </button>
+        <button style={{ ...styles, opacity: 0.6, cursor: 'not-allowed' }} disabled>
           Disabled
-        </motion.button>
+        </button>
       </div>
 
       <div className="flex items-center gap-2 text-xs text-muted-foreground">

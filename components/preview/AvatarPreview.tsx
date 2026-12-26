@@ -1,61 +1,40 @@
 'use client';
 
-import { useVibeStore } from '@/lib/store/vibeStore';
+import { useFrameValue } from '@/lib/hooks/useFrameValue';
 import { getAvatarStyles } from '@/lib/generator';
-import { motion } from 'framer-motion';
 
 export function AvatarPreview() {
-  const tokens = useVibeStore(state => state.tokens);
-  const version = useVibeStore(state => state.ui.version);
+  const tokens = useFrameValue((state) => state.tokens);
   const styles = getAvatarStyles(tokens);
 
   return (
-    <div key={version} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">Fallback Avatars</div>
-        <div className="flex items-center gap-4">
-          <motion.div
-            style={styles.container}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={styles.fallback}>JD</span>
-          </motion.div>
-          <motion.div
-            style={styles.container}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={styles.fallback}>AB</span>
-          </motion.div>
-          <motion.div
-            style={styles.container}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={styles.fallback}>XY</span>
-          </motion.div>
+        <div className="flex flex-wrap items-center gap-4">
+          {['JD', 'AB', 'XY'].map((name) => (
+            <div
+              key={name}
+              style={styles.container}
+              className="transition-transform hover:scale-105"
+            >
+              <span style={styles.fallback}>{name}</span>
+            </div>
+          ))}
         </div>
       </div>
-
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">Different Sizes</div>
-        <div className="flex items-center gap-4">
-          <motion.div
-            style={{ ...styles.container, width: 32, height: 32 }}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={{ ...styles.fallback, fontSize: 12 }}>S</span>
-          </motion.div>
-          <motion.div
-            style={styles.container}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={styles.fallback}>M</span>
-          </motion.div>
-          <motion.div
-            style={{ ...styles.container, width: 56, height: 56 }}
-            whileHover={{ scale: 1.05 }}
-          >
-            <span style={{ ...styles.fallback, fontSize: 22 }}>L</span>
-          </motion.div>
+        <div className="flex flex-wrap items-center gap-4">
+          {[32, tokens.avatar.size, 56].map((size, i) => (
+            <div
+              key={i}
+              style={{ ...styles.container, width: size, height: size }}
+              className="transition-transform hover:scale-105"
+            >
+              <span style={{ ...styles.fallback, fontSize: size * 0.4 }}>{'SML'[i]}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Mixer } from './Mixer';
 import { useVibeStore, useActions } from '@/lib/store/vibeStore';
 import { toast } from '@/components/ui/use-toast';
 import { Heart, Trash2, Plus, Download, Upload, Share2 } from 'lucide-react';
@@ -13,143 +13,74 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { withOpacity } from '@/lib/generator/color';
+import { getButtonStyles } from '@/lib/generator';
+import type { Preset } from '@/lib/types/tokens';
 
-interface PresetCardProps {
-  preset: {
-    id: string;
-    name: string;
-    description?: string;
-    tokens: {
-      theme: {
-        palette: {
-          accent: string;
-          bg: string;
-        };
-      };
-    };
-  };
-  isFavorite: boolean;
-  onApply: () => void;
-  onToggleFavorite: () => void;
-  onDelete?: () => void;
-  isBuiltIn?: boolean;
-}
-
-function PresetCard({ preset, isFavorite, onApply, onToggleFavorite, onDelete, isBuiltIn }: PresetCardProps) {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
+function PresetCard({ preset, favorite }: { preset: Preset; favorite: boolean }) {
+  const actions = useActions();
+  const { id, name, tokens } = preset;
+  const style = getButtonStyles(tokens);
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      className="group relative overflow-hidden rounded-lg border bg-card transition-all hover:shadow-md"
-    >
+    <div className="relative overflow-hidden rounded-lg border bg-card hover:shadow-md">
       <button
-        onClick={onApply}
         className="w-full text-left"
+        onClick={() => {
+          actions.applyPreset(preset);
+          toast({ title: 'Applied ' + name });
+        }}
       >
-        <div
-          className="h-16 w-full"
-          style={{
-            background: `linear-gradient(135deg, ${withOpacity(preset.tokens.theme.palette.accent, 0x40 / 255)}, ${preset.tokens.theme.palette.bg})`
-          }}
-        />
-        <div className="p-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-medium truncate">{preset.name}</h3>
-            <div
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onToggleFavorite();
-                }
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleFavorite();
-              }}
-              className={`rounded p-1 transition-colors cursor-pointer ${
-                isFavorite
-                  ? 'text-red-500 hover:bg-red-50'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
-            </div>
-          </div>
-          {preset.description && (
-            <p className="mt-1 text-xs text-muted-foreground line-clamp-1">
-              {preset.description}
-            </p>
-          )}
-        </div>
-      </button>
-
-      {!isBuiltIn && onDelete && (
-        <div
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setShowDeleteConfirm(true);
-            }
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowDeleteConfirm(true);
-          }}
-          className="absolute right-2 top-2 rounded bg-background/80 p-1 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground cursor-pointer"
+        <span
+          className="flex h-20 items-center justify-center"
+          style={{ background: tokens.theme.palette.bg }}
         >
-          <Trash2 className="h-3 w-3" />
-        </div>
+          <span style={{ ...style, height: 32, padding: '4px 14px', letterSpacing: 0 }}>Aa</span>
+        </span>
+        <span className="block truncate px-2 py-2 pr-7 text-xs font-medium">{name}</span>
+        <span
+          className="block truncate px-2 pb-2 text-[11px] text-muted-foreground"
+          title={preset.description}
+        >
+          {preset.description}
+        </span>
+      </button>
+      <button
+        aria-label={'Favorite ' + name}
+        aria-pressed={favorite}
+        onClick={() => actions.toggleFavorite(id)}
+        className="absolute right-0 top-20 p-2 text-muted-foreground aria-pressed:text-red-500"
+      >
+        <Heart size={15} fill={favorite ? 'currentColor' : 'none'} />
+      </button>
+      {!preset.isBuiltIn && (
+        <button
+          aria-label={'Delete ' + name}
+          className="absolute right-1 top-1 rounded bg-background p-1.5 hover:text-destructive"
+          onClick={() => {
+            if (window.confirm('Delete preset “' + name + '”?')) actions.removeSavedPreset(id);
+          }}
+        >
+          <Trash2 size={14} />
+        </button>
       )}
-
-      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Preset</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete &quot;{preset.name}&quot;? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeleteConfirm(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                onDelete?.();
-                setShowDeleteConfirm(false);
-              }}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </motion.div>
+    </div>
   );
 }
 
 export function PresetPanel() {
-  const tokens = useVibeStore(state => state.tokens);
-  const presets = useVibeStore(state => state.presets);
+  const presets = useVibeStore((state) => state.presets);
   const actions = useActions();
-  
+
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [presetName, setPresetName] = useState('');
-  const [activeTab, setActiveTab] = useState<'built-in' | 'saved' | 'favorites'>('built-in');
+  const [activeTab, setActiveTab] = useState<'built-in' | 'mix' | 'saved' | 'favorites'>(
+    'built-in'
+  );
+  const [query, search] = useState('');
+  const [limit, setLimit] = useState(24);
 
   const handleSavePreset = () => {
     if (!presetName.trim()) {
@@ -162,9 +93,9 @@ export function PresetPanel() {
       name: presetName,
       description: 'Custom preset',
       tags: ['custom'],
-      tokens: JSON.parse(JSON.stringify(tokens)),
+      tokens: useVibeStore.getState().tokens,
       isBuiltIn: false,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     };
 
     actions.addSavedPreset(newPreset);
@@ -173,13 +104,21 @@ export function PresetPanel() {
     setPresetName('');
   };
 
-  const filteredPresets = {
-    'built-in': presets.builtIn || [],
-    'saved': (presets.saved || []).filter(p => !(presets.favorites || []).includes(p.id)),
-    'favorites': (presets.builtIn || []).filter(p => (presets.favorites || []).includes(p.id)).concat(
-      (presets.saved || []).filter(p => (presets.favorites || []).includes(p.id))
-    )
-  };
+  const favorites = new Set(presets.favorites);
+  const list =
+    activeTab === 'favorites'
+      ? [...presets.builtIn, ...presets.saved].filter((p) => favorites.has(p.id))
+      : activeTab === 'saved'
+        ? presets.saved
+        : presets.builtIn;
+  const matches = query
+    ? list.filter((p) =>
+        [p.name, p.description, ...(p.tags ?? [])]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.toLowerCase())
+      )
+    : list;
 
   return (
     <div className="flex h-full flex-col">
@@ -214,15 +153,15 @@ export function PresetPanel() {
                   if (!file) return;
 
                   const text = await file.text();
-                  const success = actions.importPresets(text);
+                  const success = actions.importJSON(text) || actions.importPresets(text);
 
                   if (success) {
-                    toast({ title: 'Presets imported successfully' });
+                    toast({ title: 'Styles imported successfully' });
                   } else {
                     toast({
                       title: 'Import failed',
                       description: 'Invalid preset file format',
-                      variant: 'destructive'
+                      variant: 'destructive',
                     });
                   }
                 };
@@ -243,7 +182,10 @@ export function PresetPanel() {
                 const encoded = encodePresetsToURL(savedPresets);
                 const url = `${window.location.origin}/?presets=${encoded}`;
                 navigator.clipboard.writeText(url);
-                toast({ title: 'Preset collection link copied!', description: 'Share this link with others' });
+                toast({
+                  title: 'Preset collection link copied!',
+                  description: 'Share this link with others',
+                });
               }}
               className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1.5 text-sm font-medium transition-colors hover:bg-secondary/80"
               title="Share preset collection"
@@ -283,11 +225,15 @@ export function PresetPanel() {
 
       <div className="border-b bg-muted/30 px-2 py-2">
         <div className="flex items-center gap-1">
-          {(['built-in', 'saved', 'favorites'] as const).map(tab => (
+          {(['built-in', 'mix', 'saved', 'favorites'] as const).map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`rounded px-3 py-1 text-sm font-medium transition-colors capitalize ${
+              onClick={() => {
+                setActiveTab(tab);
+                search('');
+                setLimit(24);
+              }}
+              className={`flex-1 rounded px-1 py-1.5 text-xs font-medium capitalize transition-colors ${
                 activeTab === tab
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
@@ -299,42 +245,33 @@ export function PresetPanel() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 vibe-scroll">
-        <div className="grid grid-cols-2 gap-3">
-          <AnimatePresence mode="popLayout">
-            {filteredPresets[activeTab].map(preset => (
-              <PresetCard
-                key={preset.id}
-                preset={preset}
-                isFavorite={actions.isFavorite(preset.id)}
-                isBuiltIn={preset.isBuiltIn}
-                onApply={() => {
-                  actions.applyPreset(preset);
-                  toast({ title: `Applied: ${preset.name}` });
-                }}
-                onToggleFavorite={() => {
-                  actions.toggleFavorite(preset.id);
-                }}
-                onDelete={preset.isBuiltIn ? undefined : () => {
-                  actions.removeSavedPreset(preset.id);
-                  toast({ title: 'Preset deleted' });
-                }}
-              />
-            ))}
-          </AnimatePresence>
-
-          {filteredPresets[activeTab].length === 0 && (
-            <div className="col-span-2 py-8 text-center text-sm text-muted-foreground">
-              {activeTab === 'built-in'
-                ? 'No built-in presets available'
-                : activeTab === 'saved'
-                ? 'No saved presets yet'
-                : 'No favorite presets yet'}
+      <div key={activeTab} className="vibe-scroll flex-1 overflow-y-auto p-4">
+        {activeTab === 'mix' ? (
+          <Mixer />
+        ) : (
+          <>
+            <Input
+              type="search"
+              placeholder="Search presets"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              {matches.slice(0, limit).map((preset) => (
+                <PresetCard key={preset.id} preset={preset} favorite={favorites.has(preset.id)} />
+              ))}
             </div>
-          )}
-        </div>
+            {matches.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted-foreground">No presets found</p>
+            )}
+            {matches.length > limit && (
+              <button className="w-full py-3 text-sm" onClick={() => setLimit(limit + 24)}>
+                Show more
+              </button>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
 }
-

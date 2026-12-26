@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useVibeStore } from '@/lib/store/vibeStore';
+import { useFrameValue } from '@/lib/hooks/useFrameValue';
 import { getInputStyles, getInputFocusStyles } from '@/lib/generator';
 
 export function InputPreview() {
-  const tokens = useVibeStore(state => state.tokens);
-  const version = useVibeStore(state => state.ui.version);
+  const tokens = useFrameValue((state) => state.tokens);
   const styles = getInputStyles(tokens);
   const focusStyles = getInputFocusStyles(tokens);
 
@@ -17,11 +16,11 @@ export function InputPreview() {
 
   const focusProps = (id: string) => ({
     onFocus: () => setFocused(id),
-    onBlur: () => setFocused(current => (current === id ? null : current))
+    onBlur: () => setFocused((current) => (current === id ? null : current)),
   });
 
   return (
-    <div key={version} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground">Default</div>
         <input

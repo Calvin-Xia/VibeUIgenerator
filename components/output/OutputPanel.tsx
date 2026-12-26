@@ -1,118 +1,127 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useVibeStore } from '@/lib/store/vibeStore';
+import { useMemo, useState } from 'react';
+import { strToU8, zipSync } from 'fflate';
+import { useVibeStore, useActions } from '@/lib/store/vibeStore';
+import { componentTypes, type ComponentType } from '@/lib/types/tokens';
 import {
-  generateCSSVariables,
-  generateTailwindConfig,
-  generateHTMLSnippets,
-  generateReactComponent,
-  generateVueComponent,
-  generateJSONTokens,
-  generateFigmaTokens,
-  generateStyleDictionary,
-  generateStyledComponents,
-  generateEmotion
-} from '@/lib/generator/export';
-import { CodeBlock } from './CodeBlock';
-import { CodeTabs } from './CodeTabs';
-import { ExportButtons } from './ExportButtons';
+  formats,
+  formatKeys,
+  generateExport,
+  generateKit,
+  type ExportFormat,
+} from '@/lib/generator';
+import { toast } from '@/components/ui/use-toast';
+import { SyntaxHighlighter } from './SyntaxHighlighter';
+import { Download, Copy } from 'lucide-react';
 
-type OutputTab = 'css' | 'tailwind' | 'html' | 'react' | 'vue' | 'json' | 'figma' | 'styleDictionary' | 'styledComponents' | 'emotion';
+function download(filename: string, data: BlobPart) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([data]));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
+export function OutputPanel({ initial = 'css' }: { initial?: ExportFormat }) {
+  const tokens = useVibeStore((state) => state.tokens);
+  const component = useVibeStore((state) => state.ui.selectedComponent);
+  const actions = useActions();
+  const [format, setFormat] = useState(initial);
+  const result = useMemo(
+    () => generateExport(tokens, format, component),
+    [tokens, format, component]
+  );
 
-export function OutputPanel() {
-  const tokens = useVibeStore(state => state.tokens);
-  const selectedComponent = useVibeStore(state => state.ui.selectedComponent);
-  const [activeTab, setActiveTab] = useState<OutputTab>('css');
-
-  const componentType = selectedComponent;
-
-  const cssData = useMemo(() => generateCSSVariables(tokens), [tokens]);
-  const tailwindData = useMemo(() => generateTailwindConfig(tokens), [tokens]);
-  const htmlData = useMemo(() => generateHTMLSnippets(tokens, componentType), [tokens, componentType]);
-  const reactData = useMemo(() => generateReactComponent(tokens, componentType), [tokens, componentType]);
-  const vueData = useMemo(() => generateVueComponent(tokens, componentType), [tokens, componentType]);
-  const jsonData = useMemo(() => generateJSONTokens(tokens), [tokens]);
-  const figmaData = useMemo(() => generateFigmaTokens(tokens), [tokens]);
-  const styleDictionaryData = useMemo(() => generateStyleDictionary(tokens), [tokens]);
-  const styledComponentsData = useMemo(() => generateStyledComponents(tokens), [tokens]);
-  const emotionData = useMemo(() => generateEmotion(tokens), [tokens]);
-
-  const getCode = () => {
-    switch (activeTab) {
-      case 'css': return cssData.code;
-      case 'tailwind': return tailwindData.code;
-      case 'html': return htmlData.code;
-      case 'react': return reactData.code;
-      case 'vue': return vueData.code;
-      case 'json': return jsonData.code;
-      case 'figma': return figmaData.code;
-      case 'styleDictionary': return styleDictionaryData.code;
-      case 'styledComponents': return styledComponentsData.code;
-      case 'emotion': return emotionData.code;
-      default: return cssData.code;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(result.code);
+      toast({ title: 'Copied ' + result.filename });
+    } catch {
+      toast({ title: 'Copy failed', variant: 'destructive' });
     }
-  };
+  }
 
-  const getLanguage = () => {
-    switch (activeTab) {
-      case 'css': return 'css';
-      case 'tailwind': return 'javascript';
-      case 'html': return 'html';
-      case 'react': return 'typescript';
-      case 'vue': return 'vue';
-      case 'json': return 'json';
-      case 'figma': return 'json';
-      case 'styleDictionary': return 'json';
-      case 'styledComponents': return 'typescript';
-      case 'emotion': return 'typescript';
-      default: return 'css';
+  function downloadAll(wholeKit: boolean) {
+    const files: Record<string, Uint8Array> = {};
+    for (const { filename, code } of generateKit(tokens, component, wholeKit)) {
+      files[filename] = strToU8(code);
     }
-  };
-
-  const getFilename = () => {
-    switch (activeTab) {
-      case 'css': return cssData.filename;
-      case 'tailwind': return tailwindData.filename;
-      case 'html': return htmlData.filename;
-      case 'react': return reactData.filename;
-      case 'vue': return vueData.filename;
-      case 'json': return jsonData.filename;
-      case 'figma': return figmaData.filename;
-      case 'styleDictionary': return styleDictionaryData.filename;
-      case 'styledComponents': return styledComponentsData.filename;
-      case 'emotion': return emotionData.filename;
-      default: return cssData.filename;
-    }
-  };
+    files[result.filename] = strToU8(result.code);
+    const zip = zipSync(files, { level: 0 });
+    download(`vibe-${wholeKit ? 'kit' : component}.zip`, new Uint8Array(zip));
+  }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between border-b bg-background/50 px-4 py-2">
-        <div className="flex items-center gap-2">
-          <CodeTabs activeTab={activeTab} onChange={setActiveTab} />
-        </div>
-        <ExportButtons activeTab={activeTab} />
+    <section className="flex min-h-0 w-full flex-col gap-3 overflow-auto p-4 text-sm">
+      <div className="flex flex-wrap gap-2">
+        <select
+          aria-label="Component"
+          className="rounded-md border bg-background p-2 capitalize"
+          value={component}
+          onChange={(e) => actions.setSelectedComponent(e.target.value as ComponentType)}
+        >
+          {componentTypes.map((type) => (
+            <option key={type}>{type}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Format"
+          className="min-w-0 flex-1 rounded-md border bg-background p-2"
+          value={format}
+          onChange={(e) => setFormat(e.target.value as ExportFormat)}
+        >
+          {formatKeys.map((key) => (
+            <option key={key} value={key}>
+              {formats[key].label}
+            </option>
+          ))}
+        </select>
       </div>
-
-      <div className="flex flex-1 overflow-auto bg-muted/30 p-4">
-        <div className="w-full max-w-2xl mx-auto space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-muted-foreground capitalize">
-              {activeTab.toUpperCase()} - {selectedComponent}
-            </h3>
-            <span className="text-xs text-muted-foreground">
-              {getFilename()}
-            </span>
+      <div className="min-w-0 rounded-lg border bg-muted/30">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3 text-xs">
+          <span className="font-mono">{result.filename}</span>
+          <div className="flex gap-4">
+            <button className="flex items-center gap-1" onClick={copy}>
+              <Copy size={14} /> Copy
+            </button>
+            <button
+              className="flex items-center gap-1"
+              onClick={() => download(result.filename, result.code)}
+            >
+              <Download size={14} /> Download
+            </button>
           </div>
-          <CodeBlock
-            code={getCode()}
-            language={getLanguage()}
-            filename={getFilename()}
+        </div>
+        <div className="flex max-h-[50dvh] overflow-auto font-mono text-xs leading-6">
+          <pre
+            aria-hidden
+            className="sticky left-0 select-none border-r bg-muted p-3 text-right text-muted-foreground"
+          >
+            {result.code
+              .split('\n')
+              .map((_, i) => i + 1)
+              .join('\n')}
+          </pre>
+          <SyntaxHighlighter
+            key={format + component}
+            code={result.code}
+            language={result.language}
+            className="min-w-fit p-3"
           />
         </div>
       </div>
-    </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="rounded-md bg-primary px-3 py-2 text-primary-foreground"
+          onClick={() => downloadAll(false)}
+        >
+          All {formatKeys.length} formats · ZIP
+        </button>
+        <button className="rounded-md border px-3 py-2" onClick={() => downloadAll(true)}>
+          All components · ZIP
+        </button>
+      </div>
+    </section>
   );
 }

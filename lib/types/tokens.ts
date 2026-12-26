@@ -155,4 +155,5 @@ export interface Preset {
   createdAt?: number;
 }
 
-export type ComponentType = 'button' | 'card' | 'input' | 'badge' | 'avatar' | 'checkbox';
+export const componentTypes = ['button', 'card', 'input', 'badge', 'avatar', 'checkbox'] as const;
+export type ComponentType = (typeof componentTypes)[number];

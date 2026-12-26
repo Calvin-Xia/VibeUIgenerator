@@ -1,12 +1,11 @@
 'use client';
 
-import * as SliderPrimitive from '@radix-ui/react-slider';
-import { cn } from '@/lib/utils';
-import { useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 interface SliderRowProps {
   label: string;
   value: number;
+  currentValue: () => number;
   min: number;
   max: number;
   step?: number;
@@ -14,46 +13,57 @@ interface SliderRowProps {
   onChange: (value: number) => void;
 }
 
-export function SliderRow({ label, value, min, max, step = 1, unit = '', onChange }: SliderRowProps) {
-  const [isDragging, setIsDragging] = useState(false);
+export function SliderRow({
+  label,
+  value,
+  currentValue,
+  min,
+  max,
+  step = 1,
+  unit = '',
+  onChange,
+}: SliderRowProps) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (input.current && input.current.valueAsNumber !== value) input.current.valueAsNumber = value;
+  }, [value]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label className="text-sm font-medium">{label}</label>
-        <span className={cn(
-          'text-xs font-mono transition-colors',
-          isDragging ? 'text-primary font-semibold' : 'text-muted-foreground'
-        )}>
-          {typeof value === 'number' ? value.toFixed(step < 1 ? 2 : 0) : value}{unit}
-        </span>
-      </div>
-      <SliderPrimitive.Root
-        value={[value]}
+    <label className="flex flex-col gap-2 text-sm font-medium">
+      <span className="flex justify-between">
+        {label}
+        <output className="font-mono text-xs text-muted-foreground">
+          {value.toFixed(step < 1 ? 2 : 0)}
+          {unit}
+        </output>
+      </span>
+      <input
+        ref={input}
+        type="range"
+        aria-label={label}
+        aria-valuetext={value + unit}
+        defaultValue={value}
         min={min}
         max={max}
         step={step}
-        onValueChange={([newValue]) => onChange(newValue)}
-        onPointerDown={() => setIsDragging(true)}
-        onPointerUp={() => setIsDragging(false)}
-        onPointerLeave={() => setIsDragging(false)}
-        className="relative flex h-5 w-full touch-none select-none items-center"
-      >
-        <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-secondary">
-          <SliderPrimitive.Range 
-            className={cn(
-              'absolute h-full transition-colors',
-              isDragging ? 'bg-primary/90' : 'bg-primary'
-            )} 
-          />
-        </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb 
-          className={cn(
-            'block h-4 w-4 rounded-full border border-primary bg-background ring-offset-background transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
-            isDragging ? 'scale-110 ring-2 ring-primary/20 shadow-lg' : 'hover:scale-105'
-          )} 
-        />
-      </SliderPrimitive.Root>
-    </div>
+        className="h-5 w-full cursor-pointer accent-primary"
+        onInput={(event) => onChange(event.currentTarget.valueAsNumber)}
+        onKeyDown={(event) => {
+          // Accumulate key repeats against live state. Writing the native
+          // thumb after each key would force layout before the next key.
+          const { key, shiftKey } = event;
+          const direction =
+            key === 'ArrowRight' || key === 'ArrowUp'
+              ? 1
+              : key === 'ArrowLeft' || key === 'ArrowDown'
+                ? -1
+                : 0;
+          if (!direction) return;
+          event.preventDefault();
+          const index = Math.round((currentValue() - min) / step) + direction * (shiftKey ? 10 : 1);
+          onChange(Math.min(max, Math.max(min, Number((min + step * index).toFixed(6)))));
+        }}
+      />
+    </label>
   );
 }

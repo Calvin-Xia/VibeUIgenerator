@@ -10,7 +10,7 @@ const localStorageMock = {
   removeItem: vi.fn(),
   clear: vi.fn(),
   key: vi.fn(() => null),
-  length: 0
+  length: 0,
 };
 
 let storeModule: typeof import('@/lib/store/vibeStore');
@@ -30,29 +30,31 @@ function createTestHarness(initialTokens?: VibeTokens) {
       activeTab: 'inspector',
       initialized: true,
       version: 0,
-      history: createHistory()
+      history: createHistory(),
     },
     presets: {
       builtIn: [],
       saved: [],
-      favorites: []
-    }
+      favorites: [],
+    },
   };
 
-  const set = (partial: Partial<StoreState> | ((currentState: StoreState) => Partial<StoreState>)) => {
+  const set = (
+    partial: Partial<StoreState> | ((currentState: StoreState) => Partial<StoreState>)
+  ) => {
     const nextState = typeof partial === 'function' ? partial(state) : partial;
     state = {
       ...state,
       ...nextState,
       tokens: nextState.tokens ?? state.tokens,
       ui: nextState.ui ?? state.ui,
-      presets: nextState.presets ?? state.presets
+      presets: nextState.presets ?? state.presets,
     };
   };
 
   return {
     actions: storeModule.createActions(set, () => state),
-    getState: () => state
+    getState: () => state,
   };
 }
 
@@ -100,7 +102,7 @@ describe('vibe store color normalization', () => {
     const legacyPreset: Preset = {
       id: 'legacy-preset',
       name: 'Legacy Preset',
-      tokens: legacyTokens
+      tokens: legacyTokens,
     };
 
     const { actions, getState } = createTestHarness();
@@ -119,7 +121,7 @@ describe('vibe store color normalization', () => {
     const legacyPreset: Preset = {
       id: 'legacy-hover-lift',
       name: 'Legacy Hover Lift',
-      tokens: legacyTokens
+      tokens: legacyTokens,
     };
 
     const { actions, getState } = createTestHarness();
@@ -171,5 +173,46 @@ describe('nested token paths', () => {
 
     expect(getState().ui.history.entries).toHaveLength(1);
     expect(getState().tokens.button.radius).toBe(6);
+  });
+});
+
+describe('live editor', () => {
+  it('preserves untouched branches and rejects invalid or inherited paths', () => {
+    const { actions, getState } = createTestHarness();
+    const before = getState().tokens;
+    actions.setToken('button.radius', 17);
+    const edited = getState().tokens;
+    expect(edited.theme).toBe(before.theme);
+    expect(edited.button.radius).toBe(17);
+    expect(before.button.radius).not.toBe(17);
+    actions.setToken('button.radius', 17);
+    actions.setToken('button.__proto__.radius', 4);
+    actions.setToken('button.radius', Infinity);
+    actions.setToken('button.radius', 'bad');
+    expect(getState().tokens).toBe(edited);
+    expect(getState().ui.version).toBe(1);
+  });
+
+  it('buffers writes before serialization and can undo the very first drag', () => {
+    vi.useFakeTimers();
+    try {
+      const store = storeModule.useVibeStore;
+      const actions = storeModule.createActions(store.setState, store.getState);
+      const start = store.getState().tokens;
+      for (let i = 0; i < 101; i++) actions.setToken('button.radius', i % 32);
+      expect(localStorageMock.setItem).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(250);
+      expect(localStorageMock.setItem).toHaveBeenCalledTimes(1);
+      const [key, data] = localStorageMock.setItem.mock.calls[0];
+      expect(key).toBe('vibeui-store');
+      expect(JSON.parse(data).state.tokens.button.radius).toBe(4);
+      actions.undo();
+      expect(store.getState().tokens).toEqual(start);
+      actions.redo();
+      expect(store.getState().tokens.button.radius).toBe(4);
+      vi.runAllTimers();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

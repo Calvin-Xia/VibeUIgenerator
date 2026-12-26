@@ -1,3 +1,4 @@
+import { getHoverShadow } from './styles';
 import { VibeTokens } from '@/lib/types/tokens';
 import { ExportResult } from './export';
 import { shadowFromElevation } from './shadow';
@@ -27,16 +28,11 @@ function resolveFields(tokens: VibeTokens): ResolvedThemeFields {
       elevation: effects.shadow.elevation,
       softness: effects.shadow.softness,
       spread: effects.shadow.spread,
-      color: effects.shadow.color
+      color: effects.shadow.color,
     }),
-    hoverShadow: shadowFromElevation({
-      elevation: Math.min(effects.shadow.elevation + 2, 24),
-      softness: effects.shadow.softness,
-      spread: effects.shadow.spread + 2,
-      color: effects.shadow.color
-    }),
+    hoverShadow: getHoverShadow(tokens),
     hoverTranslateY: motion.hoverTranslateY,
-    activeTranslateY: motion.activeTranslateY
+    activeTranslateY: motion.activeTranslateY,
   };
 }
 
@@ -54,7 +50,7 @@ function buildThemeObject(tokens: VibeTokens, fields: ResolvedThemeFields): stri
       onAccent: '${fields.label}'
     },
     typography: {
-      fontFamily: '${theme.typography.fontFamily}',
+      fontFamily: ${JSON.stringify(theme.typography.fontFamily)},
       fontSize: '${theme.typography.fontSize}px',
       fontWeight: ${theme.typography.fontWeight},
       letterSpacing: '${theme.typography.letterSpacing}em'
@@ -141,7 +137,7 @@ export default theme;
   return {
     code,
     filename: 'vibe-theme.styled.ts',
-    language: 'typescript'
+    language: 'typescript',
   };
 }
 
@@ -172,6 +168,6 @@ export default theme;
   return {
     code,
     filename: 'vibe-theme.emotion.ts',
-    language: 'typescript'
+    language: 'typescript',
   };
 }

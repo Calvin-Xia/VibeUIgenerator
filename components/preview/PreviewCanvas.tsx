@@ -1,9 +1,7 @@
 'use client';
 
-import { useRef, useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useRef, useState } from 'react';
 import { useVibeStore } from '@/lib/store/vibeStore';
-import { getButtonStyles, getCardStyles, getCanvasStyles } from '@/lib/generator';
 import { CanvasBackground } from './CanvasBackground';
 import { ButtonPreview } from './ButtonPreview';
 import { CardPreview } from './CardPreview';
@@ -13,110 +11,73 @@ import { AvatarPreview } from './AvatarPreview';
 import { CheckboxPreview } from './CheckboxPreview';
 import { PreviewSwitch } from './PreviewSwitch';
 import { ResponsiveFrame } from './ResponsiveFrame';
-import { toPng } from 'html-to-image';
 import { Download, Smartphone } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
-interface PreviewContentProps {
-  selectedComponent: string;
-  buttonStyles: React.CSSProperties;
-  cardStyles: React.CSSProperties;
-}
-
-function PreviewContent({ selectedComponent, buttonStyles, cardStyles }: PreviewContentProps) {
-  return (
-    <AnimatePresence mode="wait">
-      {selectedComponent === 'button' && (
-        <motion.div
-          key="button"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <ButtonPreview styles={buttonStyles} />
-        </motion.div>
-      )}
-      {selectedComponent === 'card' && (
-        <motion.div
-          key="card"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <CardPreview styles={cardStyles} />
-        </motion.div>
-      )}
-      {selectedComponent === 'input' && (
-        <motion.div
-          key="input"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4 w-full max-w-md"
-        >
-          <InputPreview />
-        </motion.div>
-      )}
-      {selectedComponent === 'badge' && (
-        <motion.div
-          key="badge"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <BadgePreview />
-        </motion.div>
-      )}
-      {selectedComponent === 'avatar' && (
-        <motion.div
-          key="avatar"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <AvatarPreview />
-        </motion.div>
-      )}
-      {selectedComponent === 'checkbox' && (
-        <motion.div
-          key="checkbox"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="flex flex-col items-center gap-4"
-        >
-          <CheckboxPreview />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
+const previews = {
+  button: ButtonPreview,
+  card: CardPreview,
+  input: InputPreview,
+  badge: BadgePreview,
+  avatar: AvatarPreview,
+  checkbox: CheckboxPreview,
+};
 
 export function PreviewCanvas() {
-  const tokens = useVibeStore((state) => state.tokens);
   const selectedComponent = useVibeStore((state) => state.ui.selectedComponent);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [showKit, setShowKit] = useState(false);
   const [responsiveMode, setResponsiveMode] = useState(false);
 
-  const canvasStyles = useMemo(() => getCanvasStyles(tokens), [tokens]);
-  const buttonStyles = useMemo(() => getButtonStyles(tokens), [tokens]);
-  const cardStyles = useMemo(() => getCardStyles(tokens), [tokens]);
+  const Preview = previews[selectedComponent];
+  const canvas = (
+    <div
+      ref={canvasRef}
+      className={cn(
+        'relative mx-auto flex min-h-[400px] w-full items-center justify-center overflow-hidden rounded-2xl border shadow-inner',
+        showKit ? 'self-start' : 'max-w-2xl'
+      )}
+    >
+      <CanvasBackground />
+      {showKit ? (
+        <div className="relative grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,310px),1fr))] gap-4 p-4 pb-14">
+          {Object.entries(previews).map(([type, Sample]) => (
+            <section
+              key={type}
+              className="border-current/10 min-w-0 space-y-5 rounded-xl border p-3"
+            >
+              <h3 className="text-xs font-semibold uppercase tracking-widest">{type}</h3>
+              <div className="flex justify-center">
+                <Sample />
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="relative z-10 flex w-full min-w-0 flex-col items-center p-3 sm:p-6">
+          <Preview />
+        </div>
+      )}
+      <span className="absolute bottom-4 right-4 rounded-md bg-black/50 px-2 py-1 text-xs text-white">
+        VibeUI Generator
+      </span>
+    </div>
+  );
 
   const handleExportPNG = async () => {
     if (!canvasRef.current) return;
 
     setIsExporting(true);
     try {
+      const { toPng } = await import('html-to-image');
+      if (!canvasRef.current) return;
+      const tokens = useVibeStore.getState().tokens;
       const dataUrl = await toPng(canvasRef.current, {
         backgroundColor: tokens.theme.palette.bg,
         pixelRatio: 2,
-        skipAutoScale: true
+        skipAutoScale: true,
       });
 
       const link = document.createElement('a');
@@ -133,23 +94,29 @@ export function PreviewCanvas() {
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between border-b bg-background/50 px-4 py-2">
-        <div className="flex items-center gap-2">
-          <PreviewSwitch />
-          <button
-            onClick={() => setResponsiveMode(!responsiveMode)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              responsiveMode
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary hover:bg-secondary/80"
-            )}
-          >
-            <Smartphone className="h-4 w-4" />
-            Responsive
-          </button>
-        </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-background/50 px-4 py-2">
+        <PreviewSwitch onSelect={() => setShowKit(false)} />
+        <button
+          aria-pressed={showKit}
+          onClick={() => setShowKit(!showKit)}
+          className="rounded-md border px-2 py-1.5 text-sm font-medium aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          Full kit
+        </button>
+        <button
+          aria-label="Responsive"
+          onClick={() => setResponsiveMode(!responsiveMode)}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            responsiveMode
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-secondary hover:bg-secondary/80'
+          )}
+        >
+          <Smartphone className="h-4 w-4" />
+          Responsive
+        </button>
         <button
           onClick={handleExportPNG}
           disabled={isExporting}
@@ -161,40 +128,7 @@ export function PreviewCanvas() {
       </div>
 
       <div className="flex flex-1 overflow-auto bg-muted/30 p-4 lg:p-8">
-        {responsiveMode ? (
-          <ResponsiveFrame>
-            <div ref={canvasRef} className="p-4">
-              <PreviewContent
-                selectedComponent={selectedComponent}
-                buttonStyles={buttonStyles}
-                cardStyles={cardStyles}
-              />
-            </div>
-          </ResponsiveFrame>
-        ) : (
-          <motion.div
-            ref={canvasRef}
-            style={canvasStyles}
-            className="relative mx-auto flex min-h-[400px] w-full max-w-2xl items-center justify-center rounded-2xl border shadow-inner"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.3 }}
-          >
-            <CanvasBackground />
-
-            <div className="relative z-10 flex flex-col items-center gap-8 p-8">
-              <PreviewContent
-                selectedComponent={selectedComponent}
-                buttonStyles={buttonStyles}
-                cardStyles={cardStyles}
-              />
-            </div>
-
-            <div className="absolute bottom-4 right-4 z-20 rounded-md bg-black/50 px-2 py-1 text-xs text-white">
-              VibeUI Generator
-            </div>
-          </motion.div>
-        )}
+        {responsiveMode ? <ResponsiveFrame>{canvas}</ResponsiveFrame> : canvas}
       </div>
     </div>
   );

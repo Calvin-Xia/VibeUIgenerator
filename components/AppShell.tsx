@@ -2,33 +2,15 @@
 
 import { TopBar } from './TopBar';
 import { MainLayout } from './MainLayout';
-import { useHydrated } from '@/lib/utils';
 import { useUndoRedo } from '@/lib/hooks/useUndoRedo';
 
-function AppContent() {
+export function AppShell() {
   useUndoRedo();
-  
+
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       <TopBar />
       <MainLayout />
     </div>
   );
-}
-
-export function AppShell() {
-  const hydrated = useHydrated();
-
-  if (!hydrated) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground">Loading VibeUI Generator...</p>
-        </div>
-      </div>
-    );
-  }
-
-  return <AppContent />;
 }

@@ -1,9 +1,26 @@
+import { transformSync } from 'esbuild';
+import { componentTypes } from '@/lib/types/tokens';
 import { describe, expect, it } from 'vitest';
 
-import { generateAllExports, generateHTMLSnippets, type ExportFormat } from '@/lib/generator/export';
+import {
+  generateAllExports,
+  generateKit,
+  generateHTMLSnippets,
+  type ExportFormat,
+} from '@/lib/generator/export';
 import { generateJSONTokens } from '@/lib/generator/export';
-import { importFromJSON } from '@/lib/generator/normalize';
-import { getBadgeStyles, getCheckboxStyles, getInputFocusStyles, getInputStyles } from '@/lib/generator';
+import {
+  importFromJSON,
+  encodeToURL,
+  decodeFromURL,
+  validateTokens,
+} from '@/lib/generator/normalize';
+import {
+  getBadgeStyles,
+  getCheckboxStyles,
+  getInputFocusStyles,
+  getInputStyles,
+} from '@/lib/generator';
 import { getContrastRatio, withOpacity } from '@/lib/generator/color';
 import { DEFAULT_TOKENS } from '@/lib/store/vibeStore';
 import type { VibeTokens } from '@/lib/types/tokens';
@@ -22,7 +39,7 @@ const ALL_FORMATS: ExportFormat[] = [
   'figma',
   'styleDictionary',
   'styledComponents',
-  'emotion'
+  'emotion',
 ];
 
 describe('JSON token export', () => {
@@ -54,7 +71,7 @@ describe('JSON token export', () => {
       'input',
       'badge',
       'avatar',
-      'checkbox'
+      'checkbox',
     ]) {
       expect(payload).toHaveProperty(group);
     }
@@ -93,11 +110,15 @@ describe('export format fidelity', () => {
           delete parsed.generatedAt;
           return JSON.stringify(parsed);
         };
-        expect(strip(after.json.code), 'json ignored the token change').not.toBe(strip(before.json.code));
+        expect(strip(after.json.code), 'json ignored the token change').not.toBe(
+          strip(before.json.code)
+        );
         continue;
       }
 
-      expect(after[format].code, `${format} ignored the token change`).not.toBe(before[format].code);
+      expect(after[format].code, `${format} ignored the token change`).not.toBe(
+        before[format].code
+      );
     }
   });
 
@@ -138,7 +159,7 @@ describe('export format fidelity', () => {
       '--v-avatar-size',
       '--v-checkbox-size',
       '--v-shadow-color',
-      '--v-card-surface'
+      '--v-card-surface',
     ]) {
       expect(css, `${variable} missing from CSS export`).toContain(variable);
     }
@@ -159,7 +180,9 @@ describe('preview and export parity', () => {
     // to width+offset when focused; the preview must match both.
     expect(rest).toBe(`0 0 0 3px ${withOpacity(tokens.theme.palette.accent, 0)}`);
     expect(focus).toBe(`0 0 0 ${4 + 3}px ${withOpacity(tokens.theme.palette.accent, 0.25)}`);
-    expect(html).toContain(`box-shadow: 0 0 0 ${4 + 3}px ${withOpacity(tokens.theme.palette.accent, 0.25)};`);
+    expect(html).toContain(
+      `box-shadow: 0 0 0 ${4 + 3}px ${withOpacity(tokens.theme.palette.accent, 0.25)};`
+    );
   });
 });
 
@@ -190,7 +213,7 @@ describe('solid-surface foregrounds', () => {
     tokens.badge.statusColors = {
       success: '#14532d',
       error: '#7f1d1d',
-      warning: '#78350f'
+      warning: '#78350f',
     };
 
     const styles = getBadgeStyles(tokens);
@@ -198,5 +221,48 @@ describe('solid-surface foregrounds', () => {
     expect(styles.success.backgroundColor).toBe('#14532d');
     expect(styles.error.backgroundColor).toBe('#7f1d1d');
     expect(styles.warning.backgroundColor).toBe('#78350f');
+  });
+});
+
+describe('generated source syntax', () => {
+  it.each(componentTypes)(
+    'parses exported %s sources including glass and quoted fonts',
+    (component) => {
+      const tokens = cloneTokens();
+      tokens.theme.typography.fontFamily = "'Open Sans', sans-serif";
+      tokens.effects.glass.enabled = true;
+      const files = generateAllExports(tokens, component);
+      const vueScript = files.vue.code.split('</script>')[0].split('<script setup lang="ts">')[1];
+      for (const code of [
+        files.react.code,
+        vueScript,
+        files.emotion.code,
+        files.styledComponents.code,
+        files.tailwind.code,
+      ]) {
+        expect(() => transformSync(code, { loader: 'tsx' })).not.toThrow();
+      }
+    }
+  );
+});
+
+describe('delivery contracts', () => {
+  it('packages three files per component and seven shared files', () => {
+    const names = generateKit(DEFAULT_TOKENS, 'avatar', true).map((file) => file.filename);
+    expect(names).toHaveLength(25);
+    expect(new Set(names).size).toBe(25);
+    for (const type of componentTypes) expect(names).toContain(`vibe${type}.tsx`);
+  });
+
+  it('round-trips optional colours and rejects invalid nested fields', () => {
+    const tokens = cloneTokens();
+    delete tokens.theme.palette.accent2;
+    tokens.button.override.text = '#343434';
+    expect(decodeFromURL(encodeToURL(tokens))).toEqual(tokens);
+    expect(validateTokens({ ...tokens, card: {} })).toBe(false);
+    expect(validateTokens({ ...tokens, theme: { ...tokens.theme, mode: 'sepia' } })).toBe(false);
+    expect(validateTokens({ ...tokens, badge: { ...tokens.badge, statusColors: {} } })).toBe(false);
+    tokens.effects.gradient.stops[0].pos = Infinity;
+    expect(validateTokens(tokens)).toBe(false);
   });
 });

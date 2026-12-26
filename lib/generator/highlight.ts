@@ -2,55 +2,36 @@ import { createHighlighter, type Highlighter } from 'shiki';
 
 type Language = 'typescript' | 'vue' | 'html' | 'css' | 'javascript' | 'json';
 
-let highlighter: Highlighter | null = null;
-let highlightFailed = false;
+let highlighter: Promise<Highlighter> | undefined;
 
-async function getHighlighterInstance(): Promise<Highlighter | null> {
-  if (highlightFailed) {
-    return null;
-  }
-
-  if (!highlighter) {
-    try {
-      highlighter = await createHighlighter({
-        themes: ['github-dark', 'github-light'],
-        langs: ['typescript', 'vue', 'html', 'css', 'javascript', 'json']
-      });
-    } catch (error) {
-      console.error('Failed to initialize shiki highlighter:', error);
-      highlightFailed = true;
-      return null;
-    }
-  }
-  return highlighter;
-}
-
-export async function highlightCode(code: string, language: string, isDarkMode: boolean = true): Promise<string> {
-  const hl = await getHighlighterInstance();
-
-  if (!hl) {
-    return escapeHtml(code);
-  }
-
+export async function highlightCode(
+  code: string,
+  language: string,
+  isDarkMode: boolean = true
+): Promise<string> {
   const theme = isDarkMode ? 'github-dark' : 'github-light';
 
   const langMap: Record<string, Language> = {
-    'tsx': 'typescript',
-    'typescript': 'typescript',
-    'vue': 'vue',
-    'html': 'html',
-    'css': 'css',
-    'javascript': 'javascript',
-    'json': 'json'
+    tsx: 'typescript',
+    typescript: 'typescript',
+    vue: 'vue',
+    html: 'html',
+    css: 'css',
+    javascript: 'javascript',
+    json: 'json',
   };
 
   const lang = langMap[language.toLowerCase()] || 'typescript';
 
   try {
+    const hl = await (highlighter ??= createHighlighter({
+      themes: ['github-dark', 'github-light'],
+      langs: ['typescript', 'vue', 'html', 'css', 'javascript', 'json'],
+    }));
     const html = hl.codeToHtml(code, {
       lang,
       theme,
-      structure: 'classic'
+      structure: 'classic',
     });
     return html;
   } catch (error) {
@@ -67,4 +48,3 @@ export function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;')}</code></pre>`;
 }
-
