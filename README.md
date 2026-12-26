@@ -56,7 +56,7 @@ npm start
 
 应用使用 Next.js 15 App Router、React、TypeScript、Zustand 和 Tailwind CSS。编辑时立即更新状态，视觉控件按浏览器帧刷新。普通参数更新最多每 200 毫秒写一次主存储，页面隐藏时提交待写入内容。预设库变更立即保存。导出面板、Shiki 高亮和 PNG 工具按需加载。
 
-Cloudflare Workers 使用 OpenNext 构建。`npm run cf:build` 生成本地产物，`npm run cf:preview` 用于预览。发布流程见 [部署指南](DEPLOYMENT_CLOUDFLARE.md)。
+Cloudflare Workers 直接托管静态页面。`npm run cf:build` 生成 `.output/`，`npm run cf:preview` 用于预览。发布流程见 [部署指南](DEPLOYMENT_CLOUDFLARE.md)。
 
 ## 性能复测
 
